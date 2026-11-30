@@ -15,7 +15,6 @@ What's inside:
 - **Timed mocks**: questions drawn from each domain according to its weight, at real exam pace, with flagging, navigation and a full review at the end.
 - **Insights**: readiness weighted by domain (target 80%), weakest objectives and recent sessions, plus export and import of your progress.
 - **Plan**: enter your exam dates and the app builds a day-by-day study plan for you (rules below).
-- **Resources**: study videos from `resources/videos/`.
 - **Cheat sheet**: the patterns that decide most questions.
 
 About 250 practice questions. All are original and written in the style of the exam scenarios, except for the sample questions from the official guides, which are labeled **Official sample**. None are live exam items.
@@ -30,7 +29,7 @@ You need Node.js 18 or newer. There are no dependencies to install.
 npx github:Jose-Guevara44/claude-cert-platform
 ```
 
-**From a clone** (recommended if you want the videos):
+**From a clone:**
 
 ```bash
 git clone https://github.com/Jose-Guevara44/claude-cert-platform.git
@@ -73,28 +72,6 @@ Rules, applied in order:
    - Final reviews show your weakest objectives at that moment.
 
 The rules live in `genPlan()` in `public/app.js`.
-
-## Adding videos
-
-1. Put `.mp4` or `.webm` files in `resources/videos/`.
-2. Name them `<exam>-d<domain>-<topic>.mp4` so they're tagged automatically, e.g. `ccar-f-d1-agentic-loops.mp4`. Files without an exam prefix appear under **General**.
-3. Reload the page. The local server lists the folder on its own.
-
-Optional: add titles, descriptions, external links or "coming soon" placeholders in `resources/manifest.json`:
-
-```json
-{
-  "videos": [
-    { "file": "ccar-f-d1-agentic-loops.mp4", "title": "Agentic loops in 10 minutes", "description": "stop_reason, tool results, anti-patterns." },
-    { "file": "ccdv-p-d3-observability.mp4", "title": "Observability for agents" },
-    { "url": "https://example.com/talk", "title": "Recorded team session", "cert": "ccar-p", "domain": 5 }
-  ]
-}
-```
-
-A manifest entry whose file isn't in the folder yet shows as **Coming soon**.
-
-**About file size:** GitHub rejects files over 100 MB and warns above 50 MB. For larger videos, use Git LFS (see `.gitattributes`). With LFS, teammates should clone the repo instead of using `npx`, because `npx github:` downloads LFS pointers instead of the videos.
 
 ## Editing questions
 
