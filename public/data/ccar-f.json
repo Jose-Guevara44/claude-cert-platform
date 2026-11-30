@@ -1,0 +1,1361 @@
+{
+"cert": "ccar-f",
+"domains": [
+{
+"num": 1,
+"summary": "The heaviest domain (27%). Building the agentic loop correctly (branching on `stop_reason`), coordinator–subagent orchestration with isolated context, spawning subagents through the Task tool, enforcing required steps with code rather than prompts, Agent SDK hooks, choosing fixed pipelines vs adaptive decomposition, and managing sessions with `--resume` and `fork_session`.",
+"topics": [
+{
+"name": "1.1 Agentic loops",
+"desc": "Continue while `stop_reason` is `tool_use`, stop on `end_turn`; append tool results to history. Anti-patterns: parsing natural language for completion, iteration caps as the primary stop, treating any text block as “done”."
+},
+{
+"name": "1.2 Coordinator–subagent orchestration",
+"desc": "Hub-and-spoke: the coordinator decomposes, delegates, aggregates and routes all communication. Select only the subagents a query needs; partition scope to avoid duplication; iterate when synthesis shows gaps."
+},
+{
+"name": "1.3 Subagent invocation & context passing",
+"desc": "Subagents spawn through the Task tool (`allowedTools` must include `Task`), get no parent history automatically, and need findings plus metadata passed explicitly. Parallel spawn = several Task calls in one response."
+},
+{
+"name": "1.4 Enforcement & handoff patterns",
+"desc": "Programmatic prerequisites block downstream tools until required steps succeed. Prompts have a non-zero failure rate. Escalations carry a structured handoff (customer ID, root cause, amount, recommended action)."
+},
+{
+"name": "1.5 Agent SDK hooks",
+"desc": "PostToolUse hooks normalize tool results before the model sees them; pre-tool interception blocks policy violations and redirects (e.g. refunds over $500 → human)."
+},
+{
+"name": "1.6 Task decomposition",
+"desc": "Prompt chaining for predictable multi-aspect work (per-file pass + integration pass); dynamic, adaptive decomposition for open-ended investigation."
+},
+{
+"name": "1.7 Session state, resume & fork",
+"desc": "`--resume <name>` continues a named session; `fork_session` branches from a shared baseline; tell a resumed session which files changed; start fresh with a summary when prior tool results are stale."
+}
+],
+"flashcards": [
+{
+"t": "1.1 Agentic loops",
+"f": "Which `stop_reason` values drive the basic agentic loop, and what does each mean?",
+"b": "`tool_use`: execute the requested tools, append the results, call again. `end_turn`: the model is done; return the answer. (`max_tokens` means the output was cut off, not finished.)"
+},
+{
+"t": "1.1 Agentic loops",
+"f": "Name three loop-termination anti-patterns.",
+"b": "Parsing natural-language signals (“I'm done”), using an arbitrary iteration cap as the primary stop, and treating any assistant text block as completion. Text can accompany a `tool_use` block."
+},
+{
+"t": "1.3 Subagent invocation & context passing",
+"f": "What must a coordinator's `allowedTools` include to spawn subagents?",
+"b": "`Task`. Subagents are defined with AgentDefinition (description, system prompt, tool restrictions) and spawned through the Task tool."
+},
+{
+"t": "1.3 Subagent invocation & context passing",
+"f": "How do you run three subagents in parallel?",
+"b": "Have the coordinator emit three Task tool calls in a single response, not one per turn."
+},
+{
+"t": "1.4 Enforcement & handoff patterns",
+"f": "Prompt instruction vs. programmatic prerequisite: when is the prompt not enough?",
+"b": "When the step is required for compliance or money (e.g. verify identity before a refund). Prompt compliance is probabilistic; a gate that blocks the downstream tool is deterministic."
+},
+{
+"t": "1.7 Session state, resume & fork",
+"f": "Resume the old session or start fresh?",
+"b": "Resume when prior context is mostly valid (and tell it which files changed). Start fresh with an injected summary when earlier tool results are stale."
+}
+],
+"quiz": [
+{
+"t": "1.1 Agentic loops",
+"s": "Customer Support Resolution Agent",
+"q": "Your loop sometimes ends before the agent has looked up the order it said it would check. Traces show responses that contain a short text block (“Let me pull up that order.”) followed by a `tool_use` block. Here is the loop:",
+"c": "while True:\n    resp = client.messages.create(model=MODEL, max_tokens=2048,\n                                  tools=TOOLS, messages=messages)\n    if any(b.type == 'text' for b in resp.content):\n        return resp  # treat any text as the final answer\n    messages.append({'role': 'assistant', 'content': resp.content})\n    messages.append({'role': 'user', 'content': run_tools(resp)})",
+"o": [
+"Instruct the model in the system prompt never to emit text in the same response as a tool call.",
+"Cap the loop at five iterations so the agent always returns within a bounded time.",
+"Return only when the text contains a completion phrase such as “Is there anything else?”",
+"Continue while `stop_reason` is `tool_use`; return on `end_turn`, appending each tool result."
+],
+"a": [
+3
+],
+"x": "D uses the signal the API provides for exactly this decision. Text blocks can legitimately accompany `tool_use`, so checking for text (the bug), parsing phrases (C) and asking the model not to narrate (A) are all unreliable. An iteration cap (B) is a safety net, not the primary stopping mechanism."
+},
+{
+"t": "1.1 Agentic loops",
+"s": "Developer Productivity with Claude",
+"q": "To save tokens, a developer rewrote the loop so each request sends only the original user message plus the latest tool result. The agent now repeats lookups it already made and contradicts its earlier conclusions. What is the most effective fix?",
+"o": [
+"Append every `tool_use` turn and its `tool_result` to history, trimming verbose output.",
+"Add an instruction telling the model to remember which tools it has already called.",
+"Switch to a model with a larger context window so the full history fits.",
+"Cache every tool result locally and return the cached value whenever the model repeats a call."
+],
+"a": [
+0
+],
+"x": "A restores what the model needs to reason about its next action (the full sequence of calls and results) while controlling cost by trimming fields. B asks the model to remember information it is never shown. C misreads the problem: the history was deliberately removed. D hides the symptom but the model still lacks the context to avoid contradicting itself."
+},
+{
+"t": "1.2 Coordinator–subagent orchestration",
+"s": "Multi-Agent Research System",
+"q": "The coordinator always runs the full pipeline (web search → document analysis → synthesis → report) even for simple factual questions such as “When was the company founded?”, which now take about 90 seconds. What change best fixes this?",
+"o": [
+"Run all four subagents in parallel to cut total latency.",
+"Cache the full pipeline's output for each topic and reuse it for later questions.",
+"Move the subagents to a smaller model so each step finishes faster.",
+"Have the coordinator invoke only the subagents each query needs."
+],
+"a": [
+3
+],
+"x": "D is the coordinator's job: decide which subagents a query needs instead of routing everything through the full pipeline. A still does unnecessary work (and synthesis depends on earlier results). C trades quality for speed without removing the waste. B only helps repeated questions."
+},
+{
+"t": "1.2 Coordinator–subagent orchestration",
+"s": "Multi-Agent Research System",
+"q": "Two web search subagents researching “EV battery supply chains” return largely the same sources; about 60% of their citations overlap, doubling cost with little added coverage. What is the best fix?",
+"o": [
+"Deduplicate citations in the synthesis agent after both searches finish.",
+"Merge the two search subagents into one that runs twice as many queries.",
+"Partition scope at delegation: distinct subtopics or source types each.",
+"Tell both subagents to avoid sources the other one is likely to use."
+],
+"a": [
+2
+],
+"x": "C prevents duplication at delegation time, which is where the coordinator controls scope. A cleans up after the cost is already paid. B removes parallelism without addressing scope. D asks each subagent to guess what another isolated agent will do, which it cannot see."
+},
+{
+"t": "1.3 Subagent invocation & context passing",
+"s": "Multi-Agent Research System",
+"q": "You defined three subagents with AgentDefinition, but the coordinator replies that it has no way to delegate and does all the work itself. Its configuration is:",
+"c": "options = ClaudeAgentOptions(\n    system_prompt=COORDINATOR_PROMPT,\n    allowed_tools=['WebSearch', 'Read', 'Grep'],\n    agents={'searcher': searcher, 'analyst': analyst, 'writer': writer},\n)",
+"o": [
+"Move the subagent definitions into the coordinator's system prompt so it knows they exist.",
+"Give each subagent a more detailed description so the coordinator recognizes when to use it.",
+"Increase max_turns so the coordinator has enough turns to reach the delegation step.",
+"Add `Task` to `allowed_tools`, because subagents are spawned through the Task tool."
+],
+"a": [
+3
+],
+"x": "D: the Task tool is the spawning mechanism, and the coordinator can't call a tool it isn't allowed to use. Better descriptions (B) matter for choosing between subagents but don't grant the ability to spawn them. A and C don't provide the missing capability."
+},
+{
+"t": "1.3 Subagent invocation & context passing",
+"s": "Multi-Agent Research System",
+"q": "The coordinator spawns the web search, document analysis and data subagents one per turn, waiting for each to finish. The three tasks are independent. How do you make them run in parallel?",
+"o": [
+"Have the coordinator emit all three Task tool calls in a single response.",
+"Start three separate SDK processes from a scheduler and merge their outputs afterwards.",
+"Let the first subagent spawn the other two so work continues without the coordinator.",
+"Raise the coordinator's max_turns so it can dispatch subagents faster."
+],
+"a": [
+0
+],
+"x": "A is how parallel subagents are spawned: multiple Task calls in one coordinator response. B bypasses the coordinator, losing observability and consistent error handling. C breaks hub-and-spoke routing. D changes the turn budget, not concurrency."
+},
+{
+"t": "1.5 Agent SDK hooks",
+"s": "Customer Support Resolution Agent",
+"q": "Three MCP tools return dates in different formats: `get_customer` uses Unix timestamps, `lookup_order` uses ISO 8601, and a legacy returns tool uses “03/04/2026”. The agent sometimes miscomputes whether an order is inside the 30-day return window. What is the most effective fix within your control?",
+"o": [
+"Explain each tool's date format in the system prompt and ask the model to convert carefully.",
+"Add few-shot examples showing correct conversions for each of the three formats.",
+"Add a PostToolUse hook that normalizes every date to ISO 8601.",
+"Ask each owning team to change its MCP server to return ISO 8601."
+],
+"a": [
+2
+],
+"x": "C makes the data consistent deterministically, before the model reasons about it. A and B rely on the model converting correctly every time, which is the failure you're seeing. D is a good long-term change but depends on other teams' roadmaps; the hook fixes the problem now."
+},
+{
+"t": "1.6 Task decomposition",
+"s": "Developer Productivity with Claude",
+"q": "You ask the agent to “add comprehensive tests to this legacy codebase” (about 400 modules, sparse documentation). Which decomposition approach fits best?",
+"o": [
+"A fixed pipeline that generates tests for every module in alphabetical order.",
+"One prompt that asks for tests for the whole codebase at once.",
+"Generate one test per public function, then measure coverage at the end.",
+"Map the structure, find high-impact areas, then follow an adaptive plan."
+],
+"a": [
+3
+],
+"x": "D is dynamic decomposition, which suits open-ended work where you learn what matters as you go. A is a fixed pipeline that ignores impact and dependencies. B dilutes attention across far too much code. C is mechanical and produces low-value tests without regard to risk."
+},
+{
+"t": "1.7 Session state, resume & fork",
+"s": "Developer Productivity with Claude",
+"q": "Yesterday a named session analyzed 40 files of the billing module. Overnight, a teammate refactored 12 of them. You resume the session and it confidently references functions that no longer exist. What should you do?",
+"o": [
+"Resume and tell it which 12 files changed so it re-analyzes only those.",
+"Start a new session and have it explore all 40 files again from scratch.",
+"Keep working in the resumed session and correct it whenever it cites a stale function.",
+"Fork the session so the stale analysis stays isolated in the original branch."
+],
+"a": [
+0
+],
+"x": "A keeps the 28 still-valid analyses and targets re-analysis where it's needed. B throws away valid work. C leaves stale tool results in context, so errors will keep appearing. D copies the same stale context into the new branch."
+},
+{
+"t": "1.7 Session state, resume & fork",
+"s": "Code Generation with Claude Code",
+"q": "After a two-hour codebase analysis, you want to compare two refactoring strategies (extract a service layer vs. introduce an event bus) without redoing the analysis or letting one attempt contaminate the other. Which approach fits?",
+"o": [
+"Try the first strategy in the current session, revert the code, then try the second in the same session.",
+"Run both strategies in one session, asking Claude to keep its reasoning for each separate.",
+"Start two new sessions and paste a short summary of the analysis into each.",
+"Use `fork_session` to create two branches from the shared analysis baseline and explore one strategy in each."
+],
+"a": [
+3
+],
+"x": "D is exactly what forking is for: independent branches from a shared baseline. A and B let one attempt's context influence the other. C works but discards most of the detailed analysis the forks would keep."
+},
+{
+"off": 1,
+"t": "1.4 Enforcement & handoff patterns",
+"s": "Customer Support Resolution Agent",
+"q": "Production data shows that in 12% of cases, your agent skips get_customer entirely and calls lookup_order using only the customer's stated name, occasionally leading to misidentified accounts and incorrect refunds. What change would most effectively address this reliability issue?",
+"o": [
+"Add a programmatic prerequisite that blocks lookup_order and process_refund calls until get_customer has returned a verified customer ID.",
+"Enhance the system prompt to state that customer verification via get_customer is mandatory before any order operations.",
+"Add few-shot examples showing the agent always calling get_customer first, even when customers volunteer order details.",
+"Implement a routing classifier that analyzes each request and enables only the subset of tools appropriate for that request type."
+],
+"a": [
+0
+],
+"x": "When a tool sequence is required for critical business logic, programmatic enforcement gives deterministic guarantees. B and C rely on probabilistic compliance, which is insufficient when errors have financial consequences. D addresses tool availability, not ordering."
+},
+{
+"off": 1,
+"t": "1.2 Coordinator–subagent orchestration",
+"s": "Multi-Agent Research System",
+"q": "On the topic “impact of AI on creative industries,” each subagent completes successfully, but final reports cover only visual arts, missing music, writing, and film. The coordinator's logs show it decomposed the topic into “AI in digital art creation,” “AI in graphic design,” and “AI in photography.” What is the most likely root cause?",
+"o": [
+"The synthesis agent lacks instructions for identifying coverage gaps in the findings it receives from other agents.",
+"The coordinator agent's task decomposition is too narrow, resulting in subagent assignments that don't cover all relevant domains of the topic.",
+"The web search agent's queries are not comprehensive enough and need to be expanded to cover more creative industry sectors.",
+"The document analysis agent is filtering out sources related to non-visual creative industries due to overly restrictive relevance criteria."
+],
+"a": [
+1
+],
+"x": "The logs show the decomposition itself omitted domains. The subagents did their assigned work correctly; A, C and D blame downstream agents."
+}
+]
+},
+{
+"num": 2,
+"summary": "Tool descriptions are how the model chooses tools, so most questions hinge on description quality, overlap and system-prompt wording. Also: structured MCP errors (`isError`, errorCategory, isRetryable), scoping tools per agent and `tool_choice`, MCP server scoping (`.mcp.json` vs `~/.claude.json`) and resources, and picking the right built-in tool.",
+"topics": [
+{
+"name": "2.1 Tool interface design",
+"desc": "Descriptions with inputs, examples, edge cases and “use this vs. that” boundaries. Rename and split tools to remove overlap. Watch for keyword-sensitive system-prompt wording that overrides good descriptions."
+},
+{
+"name": "2.2 Structured MCP errors",
+"desc": "Return `isError` with errorCategory (transient / validation / business / permission), isRetryable and a readable message. Distinguish access failures from valid empty results. Recover locally from transient failures; propagate the rest with partial results."
+},
+{
+"name": "2.3 Tool distribution & tool_choice",
+"desc": "4–5 role-specific tools beat 18. Constrain generic tools. Give scoped cross-role tools for frequent needs. `tool_choice`: `auto`, `any` (must call some tool), or `{type: tool, name}` (must call that tool)."
+},
+{
+"name": "2.4 MCP server integration",
+"desc": "Team servers in project `.mcp.json` with `${ENV_VAR}` expansion; personal or experimental servers in `~/.claude.json`. All servers' tools are discovered at connection. Resources expose catalogs. Prefer community servers for standard integrations."
+},
+{
+"name": "2.5 Built-in tools",
+"desc": "Grep searches file contents; Glob matches file paths; Read/Write for whole files; Edit needs unique anchor text (fall back to Read + Write). Build understanding incrementally rather than reading everything."
+}
+],
+"flashcards": [
+{
+"t": "2.3 Tool distribution & tool_choice",
+"f": "What do `tool_choice` values `auto`, `any` and `{\"type\":\"tool\",\"name\":\"x\"}` guarantee?",
+"b": "`auto`: the model may answer in text instead of calling a tool. `any`: it must call a tool but chooses which. Named tool: it must call that specific tool."
+},
+{
+"t": "2.2 Structured MCP errors",
+"f": "Four error categories a tool should distinguish?",
+"b": "Transient (timeout, unavailable → retryable), validation (bad input → fix and retry), business (policy violation → not retryable, explain to customer), permission (not allowed → escalate or explain)."
+},
+{
+"t": "2.2 Structured MCP errors",
+"f": "Why is an empty list on timeout dangerous?",
+"b": "It looks like a successful query with no matches, so the agent tells the user “nothing found” instead of retrying or reporting an outage."
+},
+{
+"t": "2.4 MCP server integration",
+"f": "Team MCP server vs. personal experimental server: where does each go?",
+"b": "Team: project-scoped `.mcp.json`, committed, secrets via `${VAR}` expansion. Personal/experimental: user-scoped `~/.claude.json`."
+},
+{
+"t": "2.5 Built-in tools",
+"f": "Grep or Glob? “Find every caller of `calculateTax`” / “Find every `*.test.tsx` file”.",
+"b": "Callers → Grep (searches content). Test files → Glob (matches paths)."
+},
+{
+"t": "2.5 Built-in tools",
+"f": "Edit fails because the anchor text is not unique. Fallback?",
+"b": "Read the full file, then Write the corrected version (or give Edit a longer, unique anchor)."
+}
+],
+"quiz": [
+{
+"t": "2.1 Tool interface design",
+"s": "Multi-Agent Research System",
+"q": "Tool descriptions were rewritten and are now clear: `analyze_content` handles web search results and `analyze_document` handles uploaded PDFs. Yet the agent still routes most uploaded PDFs to `analyze_content`. The system prompt contains “Always analyze any content the user shares before answering.” What should you do?",
+"o": [
+"Add few-shot examples of PDFs being routed to analyze_document.",
+"Merge the two tools into one that detects the input type internally.",
+"Fix the keyword-laden prompt line and rename the tool `extract_web_results`.",
+"Force `analyze_document` with tool_choice whenever a file is attached."
+],
+"a": [
+2
+],
+"x": "C removes the cause: the word “content” in the system prompt creates an association with `analyze_content` that overrides the descriptions, and a web-specific name eliminates the overlap. A adds tokens without removing the conflicting cue. B is a bigger redesign than needed. D hard-codes a routing rule the model should be able to make."
+},
+{
+"t": "2.1 Tool interface design",
+"s": "Structured Data Extraction",
+"q": "A single `analyze_document` tool is used for pulling data points, writing summaries and checking claims against sources. Outputs vary in shape, and downstream code breaks often. What is the best redesign?",
+"o": [
+"Keep one tool and add an optional `mode` parameter with free-text values.",
+"Post-process every output with a parser that guesses which task was performed.",
+"Keep the tool and add a system prompt section describing each output shape.",
+"Split it into purpose-specific tools, each with its own input/output contract."
+],
+"a": [
+3
+],
+"x": "D gives each purpose its own contract, so selection and output shape are both predictable. A keeps the ambiguity inside a parameter. C relies on instructions to enforce structure. B treats an interface problem as a parsing problem."
+},
+{
+"t": "2.2 Structured MCP errors",
+"s": "Customer Support Resolution Agent",
+"q": "`search_orders` returns `[]` both when a customer has no orders and when the orders database times out. During a database incident the agent told dozens of customers they had no orders. What is the correct fix?",
+"o": [
+"On timeout return `isError` (transient, retryable); keep `[]` for real no-match.",
+"Add a system prompt instruction to retry any search that returns an empty list.",
+"Return the string “Operation failed” for every failure so the agent knows something went wrong.",
+"Retry the database query indefinitely inside the tool until it succeeds."
+],
+"a": [
+0
+],
+"x": "A separates an access failure from a valid empty result, so the agent can retry or tell the customer about the outage. B retries real empty results needlessly. C is a generic error that gives the agent nothing to decide on. D can hang the conversation."
+},
+{
+"t": "2.2 Structured MCP errors",
+"s": "Customer Support Resolution Agent",
+"q": "`process_refund` rejects refunds outside the 30-day window and returns “Operation failed.” The agent retries three times, then gives the customer a vague apology. What should the tool return instead?",
+"o": [
+"A transient error with `isRetryable: true`, so the agent tries again later.",
+"An HTTP 500 so the agent's infrastructure layer handles the failure.",
+"A business error with `isRetryable: false` and a customer-friendly reason.",
+"An empty success response, so the conversation can continue normally."
+],
+"a": [
+2
+],
+"x": "C tells the agent not to retry and gives it wording it can relay. A invites pointless retries of a policy decision. B hides the reason. D marks a failure as success."
+},
+{
+"t": "2.3 Tool distribution & tool_choice",
+"s": "Structured Data Extraction",
+"q": "Your extraction step offers three tools (`extract_invoice`, `extract_receipt`, `extract_contract`) and the document type is unknown in advance. About 5% of responses are plain text such as “This appears to be an invoice from…” with no tool call. What fixes this?",
+"o": [
+"Force `extract_invoice` with tool_choice, since invoices are the most common type.",
+"Keep `tool_choice: \"auto\"` and add “Always call a tool” to the system prompt.",
+"Remove two of the tools so the model has only one option.",
+"Set `tool_choice: \"any\"`, so the model must call one of the tools but still chooses which."
+],
+"a": [
+3
+],
+"x": "D guarantees structured output while letting the model pick the right schema. A forces the wrong schema for receipts and contracts. B keeps the probabilistic behavior. C breaks the other document types."
+},
+{
+"t": "2.3 Tool distribution & tool_choice",
+"s": "Structured Data Extraction",
+"q": "`extract_metadata` must run before any enrichment tool (geocoding, entity linking) for every document. Sometimes the model starts with enrichment. What is the most direct way to guarantee the order?",
+"o": [
+"Force `extract_metadata` via `tool_choice` on the first request, then use `auto`.",
+"List the required order in the system prompt in numbered steps.",
+"Remove the enrichment tools from the first request and add them back afterwards without changing tool_choice.",
+"Ask the model to explain its plan before calling any tool."
+],
+"a": [
+0
+],
+"x": "A forces the specific tool first, deterministically, then lets the model proceed normally. B is probabilistic. C works partly, but with `auto` the model can still answer in text instead of calling the tool. D adds latency without enforcing anything."
+},
+{
+"t": "2.3 Tool distribution & tool_choice",
+"s": "Multi-Agent Research System",
+"q": "The synthesis subagent has 18 tools, including full web search and URL fetching. It frequently launches its own searches instead of synthesizing, and results vary in quality. Which change best fits the guide's principles?",
+"o": [
+"Keep all tools but instruct the synthesis agent to search only when necessary.",
+"Upgrade the synthesis agent to a larger model that uses tools more judiciously.",
+"Scope its tools to its role plus a narrow `verify_fact`; route the rest upstream.",
+"Remove every tool from the synthesis agent so it can only write."
+],
+"a": [
+2
+],
+"x": "C applies least privilege while covering the frequent, legitimate need. A and B leave the misuse possible. D removes the quick verification the role sometimes needs, forcing round trips."
+},
+{
+"t": "2.4 MCP server integration",
+"s": "Developer Productivity with Claude",
+"q": "You want to try an experimental MCP server for a vector index without affecting teammates who use the same repository. Where should you configure it?",
+"o": [
+"In the project's `.mcp.json`, behind an environment variable that only you set.",
+"In `.claude/settings.json` under a personal section.",
+"In the project CLAUDE.md, with instructions on how to start it.",
+"In your user-scoped `~/.claude.json`."
+],
+"a": [
+3
+],
+"x": "D is the place for personal or experimental servers. A still commits the server to everyone's configuration. C is instructions, not configuration. B is shared project settings."
+},
+{
+"t": "2.4 MCP server integration",
+"s": "Developer Productivity with Claude",
+"q": "Your team built an MCP tool, `search_code_index`, that does semantic search with call-graph context. The agent keeps using Grep instead, missing results Grep can't find. The tool's description is “Searches code.” What is the best first step?",
+"o": [
+"Remove Grep from the agent's allowed tools.",
+"Add a system prompt rule: “Never use Grep.”",
+"Expand the description: what it returns and when it beats Grep.",
+"Rename the tool to `grep_plus` so the model associates it with searching."
+],
+"a": [
+2
+],
+"x": "C fixes the root cause: the model can't prefer a capability it doesn't know about. A and B remove a useful tool for exact-match searches. D relies on a name trick and still gives no detail."
+},
+{
+"t": "2.4 MCP server integration",
+"s": "Developer Productivity with Claude",
+"q": "Before working on a ticket, the agent makes six to eight `list_issues` and `get_issue` calls just to discover which issues and epics exist. How can the MCP server reduce these exploratory calls?",
+"o": [
+"Expose the issue and epic catalog as an MCP resource.",
+"Increase the page size of `list_issues` to 1,000 results.",
+"Cache `get_issue` responses for 24 hours.",
+"Add a prompt asking the agent to make fewer calls."
+],
+"a": [
+0
+],
+"x": "A: resources expose content catalogs so the agent can see what exists without probing with tools. B floods the context. C makes repeated calls cheaper but not fewer. D doesn't give the agent the information it is searching for."
+},
+{
+"t": "2.5 Built-in tools",
+"s": "Code Generation with Claude Code",
+"q": "Claude's Edit call on `config.ts` keeps failing because the text it targets (`enabled: false,`) appears in several blocks. What is the reliable fallback?",
+"o": [
+"Retry the same Edit call until it applies to the right occurrence.",
+"Use Glob to find a different file with the same setting.",
+"Use Read to load the full file, then Write the corrected version.",
+"Ask the developer to make the change manually."
+],
+"a": [
+2
+],
+"x": "C is the documented fallback when Edit can't find a unique anchor (a longer, unique anchor also works). A repeats a deterministic failure. B finds files, not text. D gives up on a solvable problem."
+},
+{
+"off": 1,
+"t": "2.1 Tool interface design",
+"s": "Customer Support Resolution Agent",
+"q": "Production logs show the agent frequently calls get_customer when users ask about orders (e.g., “check my order #12345”), instead of calling lookup_order. Both tools have minimal descriptions (“Retrieves customer information” / “Retrieves order details”) and accept similar identifier formats. What's the most effective first step to improve tool selection reliability?",
+"o": [
+"Add few-shot examples to the system prompt demonstrating correct tool selection patterns, with 5-8 examples showing order-related queries routing to lookup_order.",
+"Expand each tool's description to include input formats it handles, example queries, edge cases, and boundaries explaining when to use it versus similar tools.",
+"Implement a routing layer that parses user input before each turn and pre-selects the appropriate tool based on detected keywords and identifier patterns.",
+"Consolidate both tools into a single lookup_entity tool that accepts any identifier and internally determines which backend to query."
+],
+"a": [
+1
+],
+"x": "Tool descriptions are the primary mechanism models use for tool selection. A adds token overhead without fixing the cause. C is over-engineered. D is valid architecture but more effort than a first step warrants."
+},
+{
+"off": 1,
+"t": "2.3 Tool distribution & tool_choice",
+"s": "Multi-Agent Research System",
+"q": "The synthesis agent often needs to verify claims; each time it returns control to the coordinator, which invokes the web search agent, adding 2-3 round trips and 40% latency. 85% of verifications are simple fact-checks; 15% need deeper investigation. What's the most effective approach?",
+"o": [
+"Give the synthesis agent a scoped verify_fact tool for simple lookups, while complex verifications continue delegating to the web search agent through the coordinator.",
+"Have the synthesis agent accumulate all verification needs and return them as a batch to the coordinator at the end of its pass.",
+"Give the synthesis agent access to all web search tools so it can handle any verification need directly.",
+"Have the web search agent proactively cache extra context around each source during initial research."
+],
+"a": [
+0
+],
+"x": "A applies least privilege to the common case and keeps the existing path for complex cases. B creates blocking dependencies. C over-provisions. D is speculative."
+}
+]
+},
+{
+"num": 3,
+"summary": "Configuring Claude Code for a team: the CLAUDE.md hierarchy and `@import`, `.claude/rules/` with glob `paths`, project vs. personal commands and skills (with `context: fork`, `allowed-tools`, `argument-hint`), plan mode vs. direct execution and the Explore subagent, iterative refinement techniques, and CI usage with `-p`, `--output-format json` and `--json-schema`.",
+"topics": [
+{
+"name": "3.1 CLAUDE.md hierarchy & modularity",
+"desc": "User (`~/.claude/CLAUDE.md`, not shared), project (root or `.claude/CLAUDE.md`), directory-level. `@import` keeps files modular; `/memory` shows which files are loaded."
+},
+{
+"name": "3.2 Slash commands & skills",
+"desc": "Project commands in `.claude/commands/`, personal in `~/.claude/commands/`. Skills in `.claude/skills/` with SKILL.md frontmatter: `context: fork`, `allowed-tools`, `argument-hint`. Skills are on demand; CLAUDE.md is always loaded."
+},
+{
+"name": "3.3 Path-specific rules",
+"desc": "`.claude/rules/*.md` with YAML `paths` globs load only when editing matching files. Better than directory CLAUDE.md for conventions that span directories (e.g. `**/*.test.tsx`)."
+},
+{
+"name": "3.4 Plan mode vs direct execution",
+"desc": "Plan mode for large, multi-file, architectural or multi-approach changes; direct execution for clear, well-scoped fixes. The Explore subagent isolates verbose discovery."
+},
+{
+"name": "3.5 Iterative refinement",
+"desc": "2–3 concrete input/output examples beat prose; test-first iteration; the interview pattern; one message for interacting issues, sequential fixes for independent ones."
+},
+{
+"name": "3.6 CI/CD integration",
+"desc": "`-p` for non-interactive runs; `--output-format json` + `--json-schema` for machine-readable findings; CLAUDE.md for project context; an independent instance reviews better than the generating session; pass prior findings to avoid duplicate comments."
+}
+],
+"flashcards": [
+{
+"t": "3.1 CLAUDE.md hierarchy & modularity",
+"f": "A new teammate doesn't get the team's conventions. They live in a senior dev's `~/.claude/CLAUDE.md`. What's wrong?",
+"b": "User-level CLAUDE.md is personal and not shared through version control. Move the conventions to the project CLAUDE.md (or `.claude/rules/`)."
+},
+{
+"t": "3.1 CLAUDE.md hierarchy & modularity",
+"f": "Which command shows which memory files are loaded in a session?",
+"b": "`/memory`. Use it to diagnose inconsistent behavior across developers or sessions."
+},
+{
+"t": "3.2 Slash commands & skills",
+"f": "What do `context: fork`, `allowed-tools` and `argument-hint` do in SKILL.md frontmatter?",
+"b": "`context: fork` runs the skill in an isolated sub-agent context. `allowed-tools` restricts the tools available while it runs. `argument-hint` prompts for required parameters when invoked without arguments."
+},
+{
+"t": "3.3 Path-specific rules",
+"f": "Write the frontmatter for a rule that applies only to Terraform files.",
+"b": "`---\\npaths: [\"terraform/**/*\"]\\n---` in a file under `.claude/rules/`. It loads only when Claude works on matching files."
+},
+{
+"t": "3.6 CI/CD integration",
+"f": "Two flags that make CI output machine-parseable?",
+"b": "`--output-format json` together with `--json-schema` (plus `-p` to run non-interactively)."
+},
+{
+"t": "3.5 Iterative refinement",
+"f": "What is the interview pattern?",
+"b": "Ask Claude to question you about requirements and edge cases (e.g. cache invalidation, failure modes) before it implements, so hidden considerations surface early."
+}
+],
+"quiz": [
+{
+"t": "3.1 CLAUDE.md hierarchy & modularity",
+"s": "Code Generation with Claude Code",
+"q": "A developer who joined last week says Claude ignores the team's API error-handling conventions, while it follows them for everyone else. Running `/memory` in her session shows only the repository's CLAUDE.md. The conventions were written by a senior engineer. What is the most likely cause?",
+"o": [
+"Her Claude Code version is outdated and doesn't read nested instructions.",
+"Her settings.json overrides the project's CLAUDE.md.",
+"The repository's CLAUDE.md is too long, so Claude truncates the conventions section.",
+"The conventions sit in his user-level `~/.claude/CLAUDE.md`, which isn't shared."
+],
+"a": [
+3
+],
+"x": "D matches the evidence: `/memory` shows the project file loads, so the missing conventions must live somewhere only other people have, and user-level CLAUDE.md applies only to its owner. A, C and B don't explain why the rest of the team gets the conventions."
+},
+{
+"t": "3.1 CLAUDE.md hierarchy & modularity",
+"s": "Code Generation with Claude Code",
+"q": "A monorepo's root CLAUDE.md has grown to 1,800 lines covering six packages. Each package's maintainers want only their relevant standards loaded, and the shared security standard must apply everywhere. What is the most maintainable structure?",
+"o": [
+"Keep one root file and add a table of contents so Claude can find the right section.",
+"Copy the relevant standards into each package's CLAUDE.md, including a copy of the security standard in each.",
+"Move all standards into skills so they load only when invoked.",
+"Keep shared standards at the root; each package `@import`s only what it needs."
+],
+"a": [
+3
+],
+"x": "D keeps files modular and selective without duplication. A still loads everything. B creates six copies of the security standard that will drift. C makes always-needed standards depend on invocation."
+},
+{
+"t": "3.2 Slash commands & skills",
+"s": "Code Generation with Claude Code",
+"q": "Your `/analyze-deps` skill reads hundreds of files and prints a long dependency report. After running it, the main session is sluggish and Claude starts losing track of the task you were working on. What frontmatter change helps most?",
+"o": [
+"Add `context: fork` so the skill runs in an isolated sub-agent context.",
+"Add `allowed-tools: Read` so the skill can only read files.",
+"Add `argument-hint` so developers pass a narrower scope.",
+"Move the skill to `~/.claude/skills/` so it runs as a personal skill."
+],
+"a": [
+0
+],
+"x": "A isolates the verbose exploration from the main conversation. B limits tools but the output still floods the main context. C may help some runs but doesn't isolate output. D changes who has the skill, not how it runs."
+},
+{
+"t": "3.2 Slash commands & skills",
+"s": "Code Generation with Claude Code",
+"q": "Developers often run the team's `/migrate-endpoint` skill without saying which endpoint to migrate, and Claude guesses. What is the simplest fix?",
+"o": [
+"Add `argument-hint` to the skill's frontmatter for the endpoint name.",
+"Add a CLAUDE.md rule telling Claude to ask before migrating.",
+"Use `context: fork` so the skill can ask questions in isolation.",
+"Replace the skill with a hook that blocks migrations without arguments."
+],
+"a": [
+0
+],
+"x": "A is exactly what `argument-hint` exists for. B is broader and probabilistic. C changes the execution context, not the input. D blocks the action without guiding the user to the missing input."
+},
+{
+"t": "3.2 Slash commands & skills",
+"s": "Code Generation with Claude Code",
+"q": "Which content belongs in CLAUDE.md rather than in a skill?",
+"o": [
+"A 40-step release procedure the team runs once a month.",
+"A repo-wide rule that all DB access goes through the repository layer.",
+"A checklist for writing incident postmortems.",
+"A workflow that scaffolds a new microservice."
+],
+"a": [
+1
+],
+"x": "B is a universal standard that must apply to every task, so it belongs in always-loaded CLAUDE.md. A, C and D are task-specific workflows that should load on demand as skills."
+},
+{
+"t": "3.3 Path-specific rules",
+"s": "Code Generation with Claude Code",
+"q": "You add this file as `.claude/rules/terraform.md`. What is its effect?",
+"c": "---\npaths: [\"infra/**/*.tf\", \"modules/**/*.tf\"]\n---\n- Pin every provider version.\n- Never use `count` for resources that need stable identity; use `for_each`.",
+"o": [
+"The rules are added to every session's context at startup.",
+"The rules apply only when Claude Code runs inside the `infra/` directory.",
+"They load only when Claude works on files matching those globs.",
+"The rules become a slash command named `/terraform`."
+],
+"a": [
+2
+],
+"x": "C: path-scoped rules activate for matching files, which saves context and works across directories. A describes unscoped rules. B describes a directory CLAUDE.md. D confuses rules with commands."
+},
+{
+"t": "3.4 Plan mode vs direct execution",
+"s": "Code Generation with Claude Code",
+"q": "A test fails with a stack trace pointing to a missing null check on line 84 of `parseDate.ts`. The fix is obvious and touches one function. Which approach fits?",
+"o": [
+"Plan mode, so Claude explores the codebase before changing anything.",
+"Use the Explore subagent to map every caller of `parseDate` first.",
+"Write a design doc for the fix and review it with the team.",
+"Direct execution: describe the bug and let Claude make the fix."
+],
+"a": [
+3
+],
+"x": "D: a well-scoped change with a clear cause doesn't need planning overhead. A and B add exploration the task doesn't require. C is process for its own sake."
+},
+{
+"t": "3.5 Iterative refinement",
+"s": "Code Generation with Claude Code",
+"q": "You describe in prose how a function should normalize phone numbers, but each attempt handles extensions and country codes differently. What is the most effective next step?",
+"o": [
+"Write a longer, more precise prose specification.",
+"Give 2–3 concrete input/output examples, including edge cases.",
+"Ask Claude to try several more times and pick the best result.",
+"Switch to plan mode so Claude designs the function first."
+],
+"a": [
+1
+],
+"x": "B: concrete examples communicate transformations more reliably than prose that's being interpreted inconsistently. A adds more of what isn't working. C relies on luck. D adds planning to a problem of unclear requirements."
+},
+{
+"t": "3.5 Iterative refinement",
+"s": "Code Generation with Claude Code",
+"q": "Three bugs in the same checkout function interact: fixing the rounding error changes which discount branch runs, which changes the tax base. How should you give them to Claude?",
+"o": [
+"One at a time, verifying each fix before describing the next.",
+"In one detailed message explaining all three and how they interact.",
+"As three separate sessions so each fix gets full context.",
+"Only the first bug; the others may disappear once it's fixed."
+],
+"a": [
+1
+],
+"x": "B: when fixes interact, Claude needs to see them together to make a consistent change. A suits independent issues. C splits interacting context. D gambles."
+},
+{
+"t": "3.6 CI/CD integration",
+"s": "Claude Code for Continuous Integration",
+"q": "After each new commit, the CI review re-runs and posts the same comments again on issues developers already acknowledged. What is the best fix?",
+"o": [
+"Run the review only on the first commit of each PR.",
+"Delete all earlier review comments before each new run.",
+"Pass prior findings in context and report only new or open issues.",
+"Lower the review's sensitivity so fewer findings are reported."
+],
+"a": [
+2
+],
+"x": "C gives the reviewer the context it needs to avoid duplicates while still catching new problems. A misses issues introduced later. B destroys the discussion history. D suppresses real findings."
+},
+{
+"t": "3.6 CI/CD integration",
+"s": "Claude Code for Continuous Integration",
+"q": "The CI step needs each finding as an inline PR comment with file, line, severity and suggestion. Which invocation is designed for this?",
+"o": [
+"`claude -p \"Review\" --output-format json --json-schema f.json`",
+"`claude \"Review this PR\" > review.txt` and parse the text afterwards.",
+"`claude -p \"Review this PR and print findings as a markdown table\"`",
+"`CLAUDE_OUTPUT=json claude \"Review this PR\"`"
+],
+"a": [
+0
+],
+"x": "A runs non-interactively and enforces a machine-parseable structure. B hangs waiting for input and produces free text. C is non-interactive but its markdown is not a guaranteed format. D uses an environment variable that doesn't exist."
+},
+{
+"off": 1,
+"t": "3.2 Slash commands & skills",
+"s": "Code Generation with Claude Code",
+"q": "You want to create a custom /review slash command that runs your team's standard code review checklist. This command should be available to every developer when they clone or pull the repository. Where should you create this command file?",
+"o": [
+"In the .claude/commands/ directory in the project repository",
+"In ~/.claude/commands/ in each developer's home directory",
+"In the CLAUDE.md file at the project root",
+"In a .claude/config.json file with a commands array"
+],
+"a": [
+0
+],
+"x": "Project-scoped commands live in .claude/commands/ and are version-controlled. B is personal. C is for instructions and context. D doesn't exist."
+},
+{
+"off": 1,
+"t": "3.4 Plan mode vs direct execution",
+"s": "Code Generation with Claude Code",
+"q": "You've been assigned to restructure the team's monolithic application into microservices. This will involve changes across dozens of files and requires decisions about service boundaries and module dependencies. Which approach should you take?",
+"o": [
+"Enter plan mode to explore the codebase, understand dependencies, and design an implementation approach before making changes.",
+"Start with direct execution and make changes incrementally, letting the implementation reveal the natural service boundaries.",
+"Use direct execution with comprehensive upfront instructions detailing exactly how each service should be structured.",
+"Begin in direct execution mode and only switch to plan mode if you encounter unexpected complexity during implementation."
+],
+"a": [
+0
+],
+"x": "Plan mode fits large-scale changes with architectural decisions. B risks costly rework. C assumes you know the structure without exploring. D ignores that the complexity is already stated."
+},
+{
+"off": 1,
+"t": "3.3 Path-specific rules",
+"s": "Code Generation with Claude Code",
+"q": "Your codebase has distinct areas with different coding conventions. Test files are spread throughout the codebase alongside the code they test (e.g., Button.test.tsx next to Button.tsx), and you want all tests to follow the same conventions regardless of location. What's the most maintainable way to ensure Claude automatically applies the correct conventions?",
+"o": [
+"Create rule files in .claude/rules/ with YAML frontmatter specifying glob patterns to conditionally apply conventions based on file paths",
+"Consolidate all conventions in the root CLAUDE.md file under headers for each area, relying on Claude to infer which section applies",
+"Create skills in .claude/skills/ for each code type that include the relevant conventions in their SKILL.md files",
+"Place a separate CLAUDE.md file in each subdirectory containing that area's specific conventions"
+],
+"a": [
+0
+],
+"x": "Glob-scoped rules (e.g., **/*.test.tsx) apply by path regardless of directory. B relies on inference. C depends on invocation. D is directory-bound and can't follow scattered files."
+},
+{
+"off": 1,
+"t": "3.6 CI/CD integration",
+"s": "Claude Code for Continuous Integration",
+"q": "Your pipeline script runs claude “Analyze this pull request for security issues” but the job hangs indefinitely. Logs indicate Claude Code is waiting for interactive input. What's the correct approach?",
+"o": [
+"Add the -p flag: claude -p “Analyze this pull request for security issues”",
+"Set the environment variable CLAUDE_HEADLESS=true before running the command",
+"Redirect stdin from /dev/null",
+"Add the --batch flag"
+],
+"a": [
+0
+],
+"x": "-p (--print) runs non-interactively and exits. B and D don't exist. C is a Unix workaround that doesn't address the command syntax."
+}
+]
+},
+{
+"num": 4,
+"summary": "Getting precise, consistent, structured output: explicit categorical criteria instead of “be conservative”, few-shot examples for format and ambiguous cases, tool use with JSON schemas and the right `tool_choice`, nullable fields and enum escape hatches, validation-and-retry loops (and when retries can't help), Message Batches design, and independent or multi-pass review.",
+"topics": [
+{
+"name": "4.1 Explicit criteria",
+"desc": "Specific report/skip categories with examples beat “only high-confidence findings”. Temporarily disable high-false-positive categories to restore trust."
+},
+{
+"name": "4.2 Few-shot prompting",
+"desc": "2–4 targeted examples are the most effective way to get consistent format and to show how ambiguous cases are handled, including varied document structures."
+},
+{
+"name": "4.3 Structured output via tool use",
+"desc": "Tool use + JSON schema removes syntax errors but not semantic ones. Nullable fields prevent fabrication; `\"unclear\"` and `\"other\"` + detail handle ambiguity and new categories."
+},
+{
+"name": "4.4 Validation & retry loops",
+"desc": "Retry with the document, the failed output and the specific error. Retries fix format and reading errors, not missing information. Add `calculated_total`, `conflict_detected`, `detected_pattern` fields."
+},
+{
+"name": "4.5 Batch processing",
+"desc": "Message Batches: 50% cheaper, up to 24 h, no latency SLA, no multi-turn tool calling inside a request, `custom_id` for correlation. Resubmit only failures; refine prompts on a sample first."
+},
+{
+"name": "4.6 Multi-instance & multi-pass review",
+"desc": "An independent instance without the generator's reasoning catches more than self-review. Split large reviews into per-file passes plus an integration pass."
+}
+],
+"flashcards": [
+{
+"t": "4.3 Structured output via tool use",
+"f": "What does a strict JSON schema via tool use eliminate, and what does it not?",
+"b": "It eliminates syntax and schema errors (invalid JSON, missing keys). It does not prevent semantic errors: values in the wrong field, totals that don't add up, invented values."
+},
+{
+"t": "4.3 Structured output via tool use",
+"f": "Why make a field nullable?",
+"b": "If the source may not contain the information, a required field pressures the model to fabricate a value. Nullable lets it say “not present”."
+},
+{
+"t": "4.4 Validation & retry loops",
+"f": "When will a retry with error feedback not help?",
+"b": "When the information is absent from the source (e.g. it's only in an external attachment that wasn't provided). Retries fix format or reading mistakes, not missing data."
+},
+{
+"t": "4.5 Batch processing",
+"f": "Message Batches API: cost, latency, limits.",
+"b": "50% cheaper; processing can take up to 24 hours with no latency SLA; results correlate by `custom_id`; a request can't execute tools mid-request and continue (no multi-turn tool calling)."
+},
+{
+"t": "4.5 Batch processing",
+"f": "30-hour SLA, batches can take 24 hours. Longest allowed gap between submissions?",
+"b": "6 hours (gap + 24 h ≤ 30 h). The guide's example uses 4-hour windows to leave margin."
+},
+{
+"t": "4.6 Multi-instance & multi-pass review",
+"f": "Why does an independent review instance beat “review your own work” in the same session?",
+"b": "The generating session keeps its own reasoning in context and is less likely to question its decisions. A fresh instance has no such bias."
+}
+],
+"quiz": [
+{
+"t": "4.1 Explicit criteria",
+"s": "Claude Code for Continuous Integration",
+"q": "To cut false positives, you added “Be conservative and only report findings you are highly confident about” to the review prompt. The false-positive rate barely changed. What should you do next?",
+"o": [
+"Repeat the instruction at the end of the prompt to reinforce it.",
+"Define explicit report/skip categories with examples per severity level.",
+"Raise the confidence bar by asking for a 1–10 score and posting only 9s and 10s.",
+"Switch to a larger model, which is naturally more conservative."
+],
+"a": [
+1
+],
+"x": "B: specific categorical criteria improve precision; vague “be conservative” instructions don't. A repeats what didn't work. C relies on poorly calibrated self-reported confidence. D doesn't define what counts as a finding."
+},
+{
+"t": "4.1 Explicit criteria",
+"s": "Claude Code for Continuous Integration",
+"q": "One review category, “comment accuracy”, produces about 70% false positives, and developers have started ignoring the security findings too. What is the best immediate step?",
+"o": [
+"Keep all categories, since disabling any reduces coverage.",
+"Add a disclaimer that comment-accuracy findings may be wrong.",
+"Disable that category temporarily while rewriting its criteria.",
+"Post comment-accuracy findings only on Fridays."
+],
+"a": [
+2
+],
+"x": "C protects trust in the accurate categories while you fix the noisy one. A lets one bad category undermine the rest. B still trains developers to ignore findings. D doesn't address accuracy."
+},
+{
+"t": "4.2 Few-shot prompting",
+"s": "Claude Code for Continuous Integration",
+"q": "Despite detailed instructions, review findings arrive in inconsistent formats: some give a line number and a fix, others are a paragraph of commentary. What is the most effective technique?",
+"o": [
+"Add 2–4 example findings showing the exact output format.",
+"Lower the temperature so output is more consistent.",
+"Write the format instructions in capital letters.",
+"Parse whatever format arrives with a set of regular expressions."
+],
+"a": [
+0
+],
+"x": "A: few-shot examples are the most effective way to get consistently formatted output when instructions alone aren't enough. B affects randomness, not adherence to a format. C adds emphasis, not clarity. D treats the symptom."
+},
+{
+"t": "4.2 Few-shot prompting",
+"s": "Structured Data Extraction",
+"q": "Research papers cite sources differently (inline numbered citations, author–year, a bibliography at the end). The extractor often returns an empty `references` field for the less common styles. What helps most?",
+"o": [
+"Make `references` required so the model must fill it.",
+"Add few-shot examples of extraction for each citation style.",
+"Add a sentence listing the citation styles that exist.",
+"Run a second extraction pass only on documents with an empty field."
+],
+"a": [
+1
+],
+"x": "B shows the model how to handle each structure. A pushes the model toward fabrication. C names the styles without demonstrating them. D repeats the same weakness."
+},
+{
+"t": "4.3 Structured output via tool use",
+"s": "Structured Data Extraction",
+"q": "Your schema has `\"category\": {\"enum\": [\"invoice\", \"receipt\", \"contract\"]}`. New document types (purchase orders, credit notes) keep arriving, and the model forces them into the closest enum value. What is the best schema change?",
+"o": [
+"Add `\"other\"` + a detail field, and `\"unclear\"` for ambiguous cases.",
+"Remove the enum and accept any free-text category.",
+"Add every document type you can think of to the enum now.",
+"Make `category` optional so the model can leave it out."
+],
+"a": [
+0
+],
+"x": "A keeps the known categories structured while giving the model honest options for new and ambiguous cases. B loses structure. C will still miss tomorrow's type. D hides the category instead of capturing it."
+},
+{
+"t": "4.3 Structured output via tool use",
+"s": "Structured Data Extraction",
+"q": "You switched to tool use with a strict JSON schema. Which TWO problems can still occur? (Choose 2.)",
+"o": [
+"The output is not valid JSON.",
+"A required key is missing from the output.",
+"A value is placed in the wrong field (e.g. the ship-to address in `billing_address`).",
+"Line items don't add up to the stated total."
+],
+"a": [
+2,
+3
+],
+"x": "C and D are semantic errors that a schema can't catch, so you still need validation. A and B are syntax and schema errors, which strict schemas eliminate."
+},
+{
+"t": "4.4 Validation & retry loops",
+"s": "Structured Data Extraction",
+"q": "Contracts often say “pricing as set out in Schedule B”, but Schedule B is a separate file that isn't part of the request. The validator flags missing prices and the pipeline retries three times, always failing. What should change?",
+"o": [
+"Increase retries to five, with stronger instructions to find the prices.",
+"Lower the validation threshold so missing prices pass.",
+"Stop retrying: mark it null with a reason and route for Schedule B.",
+"Ask the model to estimate prices from similar contracts."
+],
+"a": [
+2
+],
+"x": "C recognizes the limit of retries: they can't recover information that isn't in the document. A wastes calls. B hides the gap. D fabricates data."
+},
+{
+"t": "4.4 Validation & retry loops",
+"s": "Structured Data Extraction",
+"q": "Invoices sometimes contain inconsistent data: the printed total doesn't match the sum of the line items. You want the pipeline to detect this rather than silently pick one value. What schema design helps?",
+"o": [
+"Extract only the stated total, since it's what the vendor billed.",
+"Extract `stated_total`, `calculated_total` and a `conflict_detected` flag.",
+"Extract only line items and compute the total in code.",
+"Instruct the model to correct any mismatch it finds."
+],
+"a": [
+1
+],
+"x": "B surfaces the conflict as data you can act on. A and C each silently trust one source. D lets the model change source data."
+},
+{
+"t": "4.5 Batch processing",
+"s": "Structured Data Extraction",
+"q": "Your contract requires extraction results within 30 hours of a document arriving. You use the Message Batches API, which can take up to 24 hours. Which submission cadence guarantees the SLA?",
+"o": [
+"Submit one batch every 24 hours.",
+"Submit one batch every 12 hours.",
+"Submit a batch every 4 hours.",
+"Submit one batch per week to maximize savings."
+],
+"a": [
+2
+],
+"x": "C: worst case, a document waits a full submission window and then up to 24 hours of processing, so the window must be at most 6 hours; 4 hours leaves margin. A and B can take up to 48 and 36 hours. D ignores the SLA entirely."
+},
+{
+"t": "4.5 Batch processing",
+"s": "Structured Data Extraction",
+"q": "A nightly batch of 20,000 documents comes back with 600 failures, most because those documents exceeded the context window. What is the best recovery?",
+"o": [
+"Resubmit the whole batch with a larger `max_tokens`.",
+"Resubmit only the failures, by `custom_id`, chunking oversized documents.",
+"Rerun the failed documents through the synchronous API one by one without changes.",
+"Switch the entire workload to the synchronous API."
+],
+"a": [
+1
+],
+"x": "B retries only what failed and fixes the cause. A repays for 19,400 successful requests and `max_tokens` limits output, not input. C repeats the same oversized input. D throws away the batch discount."
+},
+{
+"t": "4.5 Batch processing",
+"s": "Claude Code for Continuous Integration",
+"q": "A teammate proposes moving your nightly test-generation agent to the Message Batches API. The agent calls tools (read file, run tests) and continues based on the results. What is the key limitation?",
+"o": [
+"Batches don't support tool definitions at all.",
+"A request can't run tools mid-request and continue with their results.",
+"Batches can only use the smallest model tier.",
+"Batch results lose their order, so they can't be matched to inputs."
+],
+"a": [
+1
+],
+"x": "B is the limitation: each batch request is a single request–response, so the agent loop would have to be orchestrated across several batches. A is false: tool definitions are allowed, but tools can't be executed mid-request. C is false. D is solved with `custom_id`."
+},
+{
+"t": "4.6 Multi-instance & multi-pass review",
+"s": "Claude Code for Continuous Integration",
+"q": "The same session that generated a refactor is then asked to “carefully review your changes for bugs.” It rarely finds anything, but human reviewers do. What is the most effective improvement?",
+"o": [
+"Enable extended thinking for the review step in the same session.",
+"Ask the session to review three times.",
+"Tell the session to be especially critical of its own code.",
+"Have a second, independent instance review the diff without its reasoning."
+],
+"a": [
+3
+],
+"x": "D removes the bias that comes from reviewing with your own reasoning in context. A, B and C all keep that same context and its blind spots."
+},
+{
+"off": 1,
+"t": "4.5 Batch processing",
+"s": "Claude Code for Continuous Integration",
+"q": "Real-time Claude calls power (1) a blocking pre-merge check and (2) an overnight technical debt report. Your manager proposes switching both to the Message Batches API for its 50% cost savings. How should you evaluate this?",
+"o": [
+"Use batch processing for the technical debt reports only; keep real-time calls for pre-merge checks.",
+"Switch both workflows to batch processing with status polling to check for completion.",
+"Keep real-time calls for both workflows to avoid batch result ordering issues.",
+"Switch both to batch processing with a timeout fallback to real-time if batches take too long."
+],
+"a": [
+0
+],
+"x": "Batches can take up to 24 hours with no latency SLA, so they don't fit blocking checks. C is a misconception: results are matched with custom_id. D adds needless complexity."
+},
+{
+"off": 1,
+"t": "4.6 Multi-instance & multi-pass review",
+"s": "Claude Code for Continuous Integration",
+"q": "A pull request modifies 14 files. Your single-pass review produces inconsistent results: detailed feedback for some files, superficial for others, obvious bugs missed, and contradictory feedback on identical code. How should you restructure the review?",
+"o": [
+"Split into focused passes: analyze each file individually for local issues, then run a separate integration-focused pass examining cross-file data flow.",
+"Require developers to split large PRs into smaller submissions of 3-4 files.",
+"Switch to a higher-tier model with a larger context window.",
+"Run three independent review passes on the full PR and only flag issues that appear in at least two of the three runs."
+],
+"a": [
+0
+],
+"x": "Focused passes fix attention dilution, and an integration pass covers cross-file issues. B shifts the burden. C: a larger window doesn't fix attention quality. D suppresses intermittently caught bugs."
+}
+]
+},
+{
+"num": 5,
+"summary": "Keeping long interactions and multi-agent systems reliable: case-facts blocks and position effects, escalation triggers (explicit request, policy gaps, no progress) and clarification on ambiguous matches, structured error propagation, scratchpads and subagents for large codebases, stratified sampling and calibrated confidence for human review, and provenance and dates in multi-source synthesis.",
+"topics": [
+{
+"name": "5.1 Preserving critical context",
+"desc": "Keep amounts, dates, IDs and commitments in a persistent case-facts block outside summarized history. Trim tool output. Put key findings first and use section headers to counter “lost in the middle”."
+},
+{
+"name": "5.2 Escalation & ambiguity",
+"desc": "Escalate on explicit request (immediately), policy gaps or exceptions, and lack of progress. Sentiment and self-reported confidence are poor proxies. Ask for more identifiers on multiple matches."
+},
+{
+"name": "5.3 Error propagation",
+"desc": "Return failure type, what was attempted, partial results and alternatives. Distinguish access failures from valid empty results. Annotate coverage gaps in synthesis. Don't suppress errors or kill the whole workflow."
+},
+{
+"name": "5.4 Large codebase exploration",
+"desc": "Context degrades in long sessions. Use scratchpad files, subagents for focused questions, phase summaries, manifests for crash recovery, and `/compact`."
+},
+{
+"name": "5.5 Human review & confidence calibration",
+"desc": "Aggregate accuracy can hide weak segments. Measure by document type and field, sample high-confidence outputs with stratified sampling, and calibrate field-level confidence on labeled data before routing."
+},
+{
+"name": "5.6 Provenance & uncertainty",
+"desc": "Keep claim–source mappings through synthesis, annotate conflicting values with sources, require publication dates, and separate established from contested findings."
+}
+],
+"flashcards": [
+{
+"t": "5.2 Escalation & ambiguity",
+"f": "Three valid escalation triggers?",
+"b": "The customer explicitly asks for a human (honor immediately); the request falls into a policy gap or needs an exception; the agent can't make meaningful progress."
+},
+{
+"t": "5.2 Escalation & ambiguity",
+"f": "A lookup returns three customers named “John Smith”. What should the agent do?",
+"b": "Ask for an additional identifier (email, order number, postal code). Don't pick one by heuristic."
+},
+{
+"t": "5.1 Preserving critical context",
+"f": "What is a “case facts” block?",
+"b": "A persistent structured section with transactional facts (amounts, dates, order IDs, statuses, promises) included in every prompt, outside the summarized history, so progressive summarization can't blur them."
+},
+{
+"t": "5.5 Human review & confidence calibration",
+"f": "Overall extraction accuracy is 97%. Why isn't that enough to remove human review?",
+"b": "An aggregate can mask poor performance on specific document types or fields. Measure accuracy per segment and keep sampling high-confidence outputs."
+},
+{
+"t": "5.6 Provenance & uncertainty",
+"f": "Two credible sources give different numbers. What should the analysis subagent do?",
+"b": "Report both, with source, date and method, mark the conflict, and let the coordinator or synthesis step reconcile it."
+},
+{
+"t": "5.4 Large codebase exploration",
+"f": "Signs of context degradation in a long exploration session, and two remedies?",
+"b": "Inconsistent answers and generic “typical pattern” references instead of the specific classes found earlier. Remedies: a scratchpad file of key findings, subagents for focused questions, `/compact`."
+}
+],
+"quiz": [
+{
+"t": "5.1 Preserving critical context",
+"s": "Customer Support Resolution Agent",
+"q": "To control context size, the agent summarizes older turns. After summarization, it tells a customer “we'll process your refund soon,” although earlier it had promised “$1,240.50 refunded by Friday.” What is the most effective fix?",
+"o": [
+"Summarize less often, so details survive longer.",
+"Keep a case-facts block of amounts, dates and promises in every prompt.",
+"Instruct the summarizer to keep important details.",
+"Stop summarizing and send the full history every time."
+],
+"a": [
+1
+],
+"x": "B protects exactly the facts that progressive summarization tends to blur. A delays the problem. C relies on the summarizer judging what matters. D removes cost control and still suffers from long-context effects."
+},
+{
+"t": "5.1 Preserving critical context",
+"s": "Multi-Agent Research System",
+"q": "The synthesis agent receives 12 subagent reports concatenated into one long input. Final reports reliably include findings from the first and last few reports but often omit those in the middle. What change helps most?",
+"o": [
+"Lead with a key-findings summary and add explicit section headers.",
+"Randomize the order of the reports on each run.",
+"Increase the synthesis agent's max_tokens.",
+"Ask the synthesis agent to read carefully."
+],
+"a": [
+0
+],
+"x": "A counters the “lost in the middle” effect with a front-loaded summary and clear structure. B moves the problem around. C affects output length, not attention to input. D is a vague instruction."
+},
+{
+"t": "5.2 Escalation & ambiguity",
+"s": "Customer Support Resolution Agent",
+"q": "A customer asks the agent to match a competitor's lower price. Your policy covers price adjustments only for your own site's promotions and is silent on competitor matching. In testing, the agent sometimes approves and sometimes refuses. What should it do?",
+"o": [
+"Approve matches under $20, since the amount is low.",
+"Refuse, since the policy doesn't explicitly allow it.",
+"Escalate to a human, because the request falls into a policy gap.",
+"Ask for proof of the competitor price and decide based on it."
+],
+"a": [
+2
+],
+"x": "C: a policy gap is an escalation trigger, because the agent has no authority to create policy. A and D have the agent invent policy. B treats silence as a rule the policy never stated."
+},
+{
+"t": "5.2 Escalation & ambiguity",
+"s": "Customer Support Resolution Agent",
+"q": "A customer's first message is: “I don't want to talk to a bot. Get me a person.” Their issue (a missing tracking number) is something the agent could resolve in seconds. What should the agent do?",
+"o": [
+"Resolve the tracking issue quickly first, then offer a human if they're still unhappy.",
+"Escalate to a human immediately, honoring the explicit request.",
+"Explain that the agent can solve this faster than a human.",
+"Ask the customer to describe the issue before deciding."
+],
+"a": [
+1
+],
+"x": "B: an explicit request for a human is honored immediately, without investigating first. A, C and D all delay or override what the customer asked for."
+},
+{
+"t": "5.2 Escalation & ambiguity",
+"s": "Customer Support Resolution Agent",
+"q": "A customer writes angrily that their order is late again. The agent can see the package is out for delivery today and can offer the standard shipping refund. The customer hasn't asked for a human. What is the best response?",
+"o": [
+"Escalate immediately, because negative sentiment indicates a complex case.",
+"Acknowledge it, share the status and offer the refund; escalate if asked.",
+"Apologize and close the conversation, since the package arrives today.",
+"Ask the customer to rate their frustration before proceeding."
+],
+"a": [
+1
+],
+"x": "B resolves what's within the agent's capability while respecting the customer's feelings. A treats sentiment as a proxy for complexity, which it isn't. C ignores the request. D adds friction."
+},
+{
+"t": "5.2 Escalation & ambiguity",
+"s": "Customer Support Resolution Agent",
+"q": "`get_customer(name=\"Maria Garcia\")` returns three matching accounts. What should the agent do next?",
+"o": [
+"Pick the account with the most recent order.",
+"Pick the account whose city matches the customer's IP address.",
+"Ask the customer for an additional identifier, such as email.",
+"Show the customer all three accounts and let them choose."
+],
+"a": [
+2
+],
+"x": "C resolves the ambiguity safely. A and B guess with heuristics that can expose or change someone else's account. D discloses other customers' data."
+},
+{
+"t": "5.3 Error propagation",
+"s": "Multi-Agent Research System",
+"q": "A search subagent's source database is down for one region, so it returns partial results. Today the coordinator receives the partial list marked as complete, and the final report presents regional gaps as “no activity found.” What should change?",
+"o": [
+"Have the subagent fail the whole task whenever any source is unavailable.",
+"Retry the subagent until all sources respond.",
+"Return partial results with structured error context; flag the coverage gap.",
+"Drop the affected region from the report without comment."
+],
+"a": [
+2
+],
+"x": "C separates an access failure from a true empty result and carries the gap through to the reader. A discards useful partial work. B can stall indefinitely. D hides the gap."
+},
+{
+"t": "5.4 Large codebase exploration",
+"s": "Developer Productivity with Claude",
+"q": "Three hours into exploring a legacy payments system, the agent starts answering with generic statements like “typically, services like this use a repository pattern” instead of naming the classes it found earlier. What helps most?",
+"o": [
+"Keep a scratchpad file of key findings and use `/compact`.",
+"Switch to a model with a larger context window.",
+"Restart the exploration from scratch each hour.",
+"Ask the agent to be more specific."
+],
+"a": [
+0
+],
+"x": "A counters context degradation by persisting findings outside the context and reducing noise. B postpones the problem. C throws away progress. D doesn't restore the lost specifics."
+},
+{
+"t": "5.4 Large codebase exploration",
+"s": "Multi-Agent Research System",
+"q": "A six-agent analysis job crashes after four hours, and everything restarts from zero. How should you design for recovery?",
+"o": [
+"Run the job on a more reliable machine.",
+"Each agent exports state; the coordinator reloads them from a manifest.",
+"Keep the full conversation of every agent in memory so it survives restarts.",
+"Split the job into six unrelated jobs with no coordinator."
+],
+"a": [
+1
+],
+"x": "B is structured state persistence for crash recovery. A reduces but doesn't remove failures. C doesn't survive a process crash. D loses coordination."
+},
+{
+"t": "5.5 Human review & confidence calibration",
+"s": "Structured Data Extraction",
+"q": "Extraction accuracy is 97% overall, and the team wants to stop human review of high-confidence outputs. A breakdown shows handwritten forms at 71% and the `tax_id` field at 84%. What is the right next step?",
+"o": [
+"Stop review for all documents, since 97% exceeds the target.",
+"Keep review for everything until overall accuracy reaches 99%.",
+"Measure by document type and field; sample high-confidence outputs.",
+"Ask the model to report lower confidence on handwritten forms."
+],
+"a": [
+2
+],
+"x": "C reduces review only where performance is proven and keeps measuring. A ignores weak segments. B keeps reviewers busy on segments that are already reliable. D relies on uncalibrated self-reports."
+},
+{
+"t": "5.6 Provenance & uncertainty",
+"s": "Multi-Agent Research System",
+"q": "The report states “remote work rose from 22% to 58%” and flags it as a contradiction between two sources. In fact, one figure is from 2019 and the other from 2024. How do you prevent this?",
+"o": [
+"Have the synthesis agent pick the most recent figure automatically.",
+"Require publication or collection dates in subagent output.",
+"Tell the synthesis agent to ignore apparent contradictions.",
+"Use only one source per statistic."
+],
+"a": [
+1
+],
+"x": "B lets synthesis interpret temporal differences correctly instead of misreading them as conflicts. A discards useful history. C hides real conflicts. D reduces coverage without fixing interpretation."
+},
+{
+"t": "5.6 Provenance & uncertainty",
+"s": "Multi-Agent Research System",
+"q": "Each subagent returns accurate, cited findings, but after the synthesis step most claims in the final report have no source. What is the most effective fix?",
+"o": [
+"Ask readers to check sources themselves.",
+"Have subagents return claim–source mappings that synthesis preserves.",
+"Add a final step that searches the web for a source for each claim.",
+"Remove the synthesis step and publish the subagent outputs directly."
+],
+"a": [
+1
+],
+"x": "B keeps attribution as data that survives summarization. A gives up. C finds sources after the fact, which may not be the ones actually used. D removes synthesis instead of fixing it."
+},
+{
+"off": 1,
+"t": "5.2 Escalation & ambiguity",
+"s": "Customer Support Resolution Agent",
+"q": "Your agent achieves 55% first-contact resolution, well below the 80% target. Logs show it escalates straightforward cases (standard damage replacements with photo evidence) while attempting to autonomously handle complex situations requiring policy exceptions. What's the most effective way to improve escalation calibration?",
+"o": [
+"Add explicit escalation criteria to your system prompt with few-shot examples demonstrating when to escalate versus resolve autonomously.",
+"Have the agent self-report a confidence score (1-10) before each response and automatically route requests to humans when confidence falls below a threshold.",
+"Deploy a separate classifier model trained on historical tickets to predict which requests need escalation before the main agent begins processing.",
+"Implement sentiment analysis to detect customer frustration levels and automatically escalate when negative sentiment exceeds a threshold."
+],
+"a": [
+0
+],
+"x": "Explicit criteria with examples address unclear decision boundaries, the root cause, and are proportionate. B fails because self-reported confidence is poorly calibrated. C is over-engineered before prompting is tried. D solves a different problem."
+},
+{
+"off": 1,
+"t": "5.3 Error propagation",
+"s": "Multi-Agent Research System",
+"q": "The web search subagent times out while researching a complex topic. You need to design how this failure information flows back to the coordinator agent. Which error propagation approach best enables intelligent recovery?",
+"o": [
+"Return structured error context to the coordinator including the failure type, the attempted query, any partial results, and potential alternative approaches.",
+"Implement automatic retry logic with exponential backoff within the subagent, returning a generic “search unavailable” status only after all retries are exhausted.",
+"Catch the timeout within the subagent and return an empty result set marked as successful.",
+"Propagate the timeout exception directly to a top-level handler that terminates the entire research workflow."
+],
+"a": [
+0
+],
+"x": "Structured context lets the coordinator retry differently, try alternatives or continue with partial results. B hides context. C marks failure as success. D kills a recoverable workflow."
+}
+]
+}
+]
+}

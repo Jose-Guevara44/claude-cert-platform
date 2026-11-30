@@ -1,0 +1,14 @@
+{"certs":[
+ {"id":"ccar-f","code":"CCAR-F","name":"Claude Certified Architect – Foundations","guide":"v1.1 · Nov 2026","note":"4 of 6 published scenarios per exam",
+  "exam":{"items":60,"scored":null,"minutes":120,"pass":720,"fee":"$125"},
+  "domains":[{"num":1,"name":"Agentic Architecture & Orchestration","weight":27},{"num":2,"name":"Tool Design & MCP Integration","weight":18},{"num":3,"name":"Claude Code Configuration & Workflows","weight":20},{"num":4,"name":"Prompt Engineering & Structured Output","weight":20},{"num":5,"name":"Context Management & Reliability","weight":15}]},
+ {"id":"ccdv-f","code":"CCDV-F","name":"Claude Certified Developer – Foundations","guide":"v1.1 · Dec 7, 2026",
+  "exam":{"items":70,"scored":60,"minutes":120,"pass":720,"fee":"$125"},
+  "domains":[{"num":1,"name":"Agents and Workflows","weight":17},{"num":2,"name":"Applications and Integration","weight":20},{"num":3,"name":"Claude Code","weight":8},{"num":4,"name":"Eval, Testing, and Debugging","weight":10},{"num":5,"name":"Model Selection and Optimization","weight":12},{"num":6,"name":"Prompt and Context Engineering","weight":15},{"num":7,"name":"Security and Safety","weight":8},{"num":8,"name":"Tools and MCP","weight":10}]},
+ {"id":"ccar-p","code":"CCAR-P","name":"Claude Certified Architect – Professional","guide":"v1.1 · Dec 7, 2026",
+  "exam":{"items":70,"scored":60,"minutes":120,"pass":720,"fee":"$175"},
+  "domains":[{"num":1,"name":"Solution Design and Architecture","weight":18},{"num":2,"name":"Claude Models, Prompting, and Context Engineering","weight":13},{"num":3,"name":"Integration","weight":21},{"num":4,"name":"Evaluation, Testing, and Optimization","weight":17},{"num":5,"name":"Governance, Safety, and Risk Management","weight":16},{"num":6,"name":"Stakeholder Communication and Lifecycle Management","weight":7},{"num":7,"name":"Developer Productivity and Operational Enablement","weight":8}]},
+ {"id":"ccdv-p","code":"CCDV-P","name":"Claude Certified Developer – Professional","guide":"v1.0 · Nov 2026",
+  "exam":{"items":70,"scored":60,"minutes":120,"pass":720,"fee":"$175"},
+  "domains":[{"num":1,"name":"Advanced Agent Architecture and Orchestration","weight":17},{"num":2,"name":"Production Integration, Reliability, and Knowledge Grounding","weight":20},{"num":3,"name":"Observability and Production Monitoring","weight":12},{"num":4,"name":"Advanced Debugging and Incident Response","weight":10},{"num":5,"name":"Evaluation Engineering and Quality Assurance","weight":12},{"num":6,"name":"Cost and Latency Optimization at Scale","weight":8},{"num":7,"name":"Runtime Guardrails and Production Security","weight":11},{"num":8,"name":"Agent Fleet Operations for Software Delivery","weight":10}]}
+]}

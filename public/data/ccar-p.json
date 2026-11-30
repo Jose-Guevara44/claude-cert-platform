@@ -1,0 +1,1148 @@
+{
+"cert": "ccar-p",
+"domains": [
+{
+"num": 1,
+"summary": "Designing the end-to-end solution: what Claude does vs. humans, whether an architecture survives its load and trust conditions, choosing workflow / agentic / augmented-LLM / Skills-based patterns, judging orchestrator–subagent decompositions, picking the option with the best business value under a cost or SLA ceiling, and selecting deployment surface and agent runtime with their trade-offs.",
+"topics": [
+{
+"name": "Task Delegation Between Claude and Humans",
+"desc": "Assign process steps to Claude, humans or both, justified by reversibility, stakes and accountability."
+},
+{
+"name": "End-to-End Architecture Evaluation",
+"desc": "Check input → processing → output → feedback against scalability, maintainability and access-control requirements; find the component that fails first under a stated load or trust condition."
+},
+{
+"name": "Architectural Pattern Selection",
+"desc": "Workflow, agentic, augmented-LLM or Skills-based, given reuse, governance and risk constraints; justify the delegation boundary."
+},
+{
+"name": "Orchestrator and Subagent Decomposition",
+"desc": "Evaluate decompositions against observability and error-recovery requirements; spot where task boundaries, control flow or synthesis break."
+},
+{
+"name": "Value-Based Architectural Decisions",
+"desc": "Pick the option that maximizes a measurable business outcome under a cost or SLA ceiling."
+},
+{
+"name": "Deployment Surface and Agent Runtime Selection",
+"desc": "Anthropic API, Bedrock, Vertex AI, Foundry; Messages API loop, self-hosted Agent SDK or headless Claude Code, Claude Managed Agents. Trade-offs: latency, features, hosting, session state, sandboxing, data custody."
+}
+],
+"flashcards": [
+{
+"t": "Deployment Surface and Agent Runtime Selection",
+"f": "Residency inside the customer's cloud is mandatory. What does that usually cost?",
+"b": "Deploying through the cloud marketplace surface: possible feature lag versus the first-party API, and owning the agent runtime and its session state."
+},
+{
+"t": "Deployment Surface and Agent Runtime Selection",
+"f": "Zero data retention vs. data residency?",
+"b": "ZDR governs how long data is kept. Residency governs where it is processed. One does not satisfy the other."
+},
+{
+"t": "Task Delegation Between Claude and Humans",
+"f": "Three criteria for delegating a step to Claude?",
+"b": "Reversibility (can it be undone?), stakes (cost of a mistake), and accountability (who must answer for it)."
+},
+{
+"t": "Architectural Pattern Selection",
+"f": "When is an augmented LLM (one call with retrieval/tools) better than an agent?",
+"b": "When the task is a single, well-defined step (e.g. grounded Q&A). An agent adds latency, cost and unpredictability without benefit."
+},
+{
+"t": "End-to-End Architecture Evaluation",
+"f": "Red flag in a multi-tenant design?",
+"b": "A shared, highly privileged service account behind the model: authorization then depends on the model's behavior instead of the caller's identity."
+}
+],
+"quiz": [
+{
+"t": "Task Delegation Between Claude and Humans",
+"q": "An insurer's claims process has four parts: classify incoming documents, draft a settlement rationale, approve payouts above $10,000, and notify customers of the outcome. Which delegation best balances efficiency with accountability?",
+"o": [
+"Claude handles all four parts and asks for human approval only when its own confidence in a payout falls below 0.8.",
+"Humans handle all four parts, and Claude summarizes each claim file to save them reading time.",
+"Claude classifies and drafts; a human approves payouts above $10,000; notices go out from approved templates.",
+"Claude handles all four parts, and an auditor reviews a random 5% sample of decisions every month."
+],
+"a": [
+2
+],
+"x": "C keeps the high-stakes, hard-to-reverse decision with an accountable human and constrains outbound messages deterministically. A relies on self-reported confidence. B gives up most of the value. D reviews after money has left."
+},
+{
+"t": "Task Delegation Between Claude and Humans",
+"q": "A marketplace's trust team wants to automate appeals of moderation decisions. Outcomes range from restoring a hidden listing to permanently banning a seller. Which split fits?",
+"o": [
+"Claude decides every appeal, because consistency across thousands of appeals matters more than any single case.",
+"Claude restores listings when evidence clearly supports it and drafts recommendations on bans, which a human decides.",
+"A human decides every appeal, and Claude only routes each appeal to the right queue by product category.",
+"Claude decides every appeal, and sellers can file a second appeal if they disagree with the outcome."
+],
+"a": [
+1
+],
+"x": "B delegates the reversible, lower-stakes outcome and keeps the irreversible, high-accountability one with humans. A and D let the model impose permanent bans. C leaves most of the efficiency on the table."
+},
+{
+"t": "End-to-End Architecture Evaluation",
+"q": "A multi-tenant SaaS assistant is proposed as: web chat → one orchestrator agent → an MCP server that connects to the CRM with a single service account holding admin rights across all tenants. Users must never see another tenant's data. Which component fails first when a user of tenant A asks about tenant B's accounts?",
+"o": [
+"The web chat front end, because it does not filter prompts that mention other tenants' names.",
+"The MCP server's shared admin service account, because authorization does not depend on the caller.",
+"The orchestrator's model tier, because a smaller model is easier to talk into cross-tenant requests.",
+"The logging pipeline, because it does not flag cross-tenant queries for review in real time."
+],
+"a": [
+1
+],
+"x": "B: with a shared admin credential, the model is the only barrier; access must be enforced with the caller's identity and tenant-scoped credentials. A: filtering prompts isn't authorization. C: no model tier is an access control. D detects but doesn't prevent."
+},
+{
+"t": "End-to-End Architecture Evaluation",
+"q": "A proposed design: API gateway → orchestrator agent → each request makes four synchronous calls to a legacy inventory service capped at 20 requests per second. Today's peak is 3 requests per second; the launch plan expects 10× that. Which component fails first at launch peak?",
+"o": [
+"The legacy inventory service, which would receive about 120 calls per second against a cap of 20.",
+"The API gateway, since gateways typically become saturated before backend services do.",
+"The orchestrator's context window, because more traffic means longer prompts per request.",
+"The model API rate limit, because it always binds before any downstream dependency does."
+],
+"a": [
+0
+],
+"x": "A: 30 requests/s × 4 calls = 120 calls/s against a 20/s cap. B and D assert a binding constraint without evidence. C confuses throughput with per-request context."
+},
+{
+"t": "Architectural Pattern Selection",
+"q": "A retailer wants an assistant that answers product-policy questions from a set of policy documents. Each answer is a single grounded response with a citation; no multi-step actions are needed. Which pattern fits?",
+"o": [
+"A multi-agent system with research, verification and writing subagents to maximize answer quality.",
+"An autonomous agent with file-search tools that decides how many steps to take for each question.",
+"A Skills-based pattern, with one Skill per policy document loaded on demand by an agent.",
+"An augmented LLM: one call with retrieval over the policies, citations and a “not found” rule."
+],
+"a": [
+3
+],
+"x": "D is the simplest pattern that meets the need. A and B add latency, cost and variance a single-step task doesn't need. C adds an agent and packaging overhead for what is a retrieval problem."
+},
+{
+"t": "Architectural Pattern Selection",
+"q": "A bank's credit-memo procedure (data pulls, ratio checks, a fixed memo structure) must be reused by 12 regional teams, updated centrally by the risk office, and run with the same controls everywhere. Which pattern fits?",
+"o": [
+"Each team writes its own prompt, adapted to local practice, and shares it through a wiki page.",
+"A Skills-based approach: a versioned Skill owned by the risk office and distributed to every team.",
+"A fully autonomous agent per region that learns the procedure from past memos in that region.",
+"One very large system prompt containing the procedure, copied into each team's application."
+],
+"a": [
+1
+],
+"x": "B gives reuse, central governance and versioning. A and D drift as copies diverge. C lets each region learn a different procedure."
+},
+{
+"t": "Orchestrator and Subagent Decomposition",
+"q": "A proposed design lets four specialist subagents message each other directly and pass work along peer to peer, with no orchestrator. Requirements: every tool call must be traceable to the originating request, and a failed step must be recoverable without rerunning the whole job. Where will this design fail?",
+"o": [
+"Nowhere, because peer-to-peer routing is lower latency and therefore more reliable.",
+"In synthesis only, because the last agent in each chain lacks enough context.",
+"In observability and recovery: no central place to trace calls or retry a step.",
+"In cost, because subagents that message each other directly use more tokens per call."
+],
+"a": [
+2
+],
+"x": "C: hub-and-spoke routing through an orchestrator gives one place for tracing, error handling and retries. A ignores the stated requirements. B is too narrow. D may be true but isn't what the requirements test."
+},
+{
+"t": "Value-Based Architectural Decisions",
+"q": "A support platform must stay under $40,000 a month and a 3-second p95 SLA. Two proposals: (1) route every request to the largest model with extended thinking, estimated +2% resolution rate, $95,000 a month, 6 s p95; (2) cache the stable 25,000-token prefix and route simple intents to a smaller tier, estimated −0.3% resolution, $26,000 a month, 1.8 s p95. Which should the architect recommend?",
+"o": [
+"Proposal 1, because resolution rate is the business outcome that matters most to customers.",
+"Proposal 2, because it is the only option that satisfies both the cost ceiling and the SLA.",
+"Neither; keep the current design until a proposal improves every metric at once.",
+"Proposal 1 for premium customers only, without estimating its cost or latency for that segment."
+],
+"a": [
+1
+],
+"x": "B: options that break a stated ceiling are out, whatever their upside. A ignores both constraints. C sets an unrealistic bar. D proposes an untested variant with no numbers."
+},
+{
+"t": "Deployment Surface and Agent Runtime Selection",
+"q": "Policy at a healthcare network requires that agent tool execution and session data stay inside its own cloud network. The agent runs for hours and executes generated code. Which runtime fits, and what does the team accept?",
+"o": [
+"Claude Managed Agents; the team accepts that sessions and sandboxes are hosted outside its network.",
+"A plain Messages API loop with code executed directly on the application server, with no sandbox needed.",
+"A self-hosted Agent SDK runtime (or headless Claude Code) inside its network; the team owns sandboxing and session state.",
+"The Message Batches API, so each code execution step runs asynchronously within the network."
+],
+"a": [
+2
+],
+"x": "C satisfies the custody requirement and names the cost. A violates the policy. B runs generated code without isolation. D can't run an interactive tool loop."
+},
+{
+"off": 1,
+"t": "Deployment Surface and Agent Runtime Selection",
+"q": "A financial services firm's legal team requires that customer documents and all model inputs remain inside the firm's existing cloud provider boundary, where it holds data-residency attestations. The product team wants new Claude features as soon as available, and the platform team prefers that Anthropic host the agent loop so they don't own session state. Which option correctly identifies the deciding constraint and the trade-off?",
+"o": [
+"Deploy through the firm's cloud marketplace surface; the residency constraint is binding, and the firm accepts feature lag and ownership of the agent runtime and its session state.",
+"Deploy on the Anthropic API with a hosted agent runtime; the hosting preference is binding, and residency is addressed by a zero-data-retention arrangement.",
+"Deploy on the Anthropic API for feature availability and mirror customer documents into the firm's cloud provider.",
+"Deploy through the firm's cloud marketplace surface with a hosted agent runtime; all three requirements are satisfied."
+],
+"a": [
+0
+],
+"x": "Residency backed by attestations is a hard constraint. B: zero-data-retention governs how long data is held, not where it's processed. C still sends inputs outside. D wrongly claims no trade-off."
+}
+]
+},
+{
+"num": 2,
+"summary": "Choosing the model tier that meets every binding constraint, diagnosing underspecified system prompts, picking the right prompting technique (zero/few-shot, prompted reasoning vs. native thinking, structured output), analyzing context composition and token economics, cache breakpoints and Skill packaging, and allocating reasoning effort and context lifecycle for long-running agents.",
+"topics": [
+{
+"name": "Model Tier Selection",
+"desc": "The tier that satisfies all binding latency, cost and quality constraints, and why each rejected option fails."
+},
+{
+"name": "System Prompt Diagnosis and Revision",
+"desc": "Find the underspecification that causes degraded or inconsistent output; constrain scope, format and behavior without over-constraining."
+},
+{
+"name": "Prompting Technique Selection",
+"desc": "Zero-shot, few-shot, prompted reasoning vs. native thinking, structured output: the technique that fixes the observed failure without unnecessary token cost."
+},
+{
+"name": "Context Composition and Token Economics",
+"desc": "Where tokens go at a given call volume, and where they can be cut without losing task-relevant information."
+},
+{
+"name": "Cache Breakpoints and Reusable Packaging",
+"desc": "Stable content before dynamic content; breakpoints and modular or Skill-based packaging that maximize reuse across the call pattern."
+},
+{
+"name": "Reasoning Effort and Context Lifecycle",
+"desc": "Allocate effort per step; choose context editing, the memory tool or compaction to sustain long sessions."
+}
+],
+"flashcards": [
+{
+"t": "Prompting Technique Selection",
+"f": "Errors are formatting only; the reasoning is right. Which technique?",
+"b": "Structured output (and/or a few-shot format example). Extended thinking would add cost without fixing format."
+},
+{
+"t": "Reasoning Effort and Context Lifecycle",
+"f": "Context editing vs. memory tool vs. compaction?",
+"b": "Context editing clears stale content (e.g. old tool results). The memory tool persists durable facts outside the context window across sessions. Compaction summarizes the history to continue a long session."
+},
+{
+"t": "Context Composition and Token Economics",
+"f": "Retrieved chunks differ for every query. Will caching cut their cost?",
+"b": "No. Caching only helps repeated prefixes. Cut retrieved tokens with better retrieval depth and reranking."
+},
+{
+"t": "Cache Breakpoints and Reusable Packaging",
+"f": "Five prompts share 8,000 tokens of rules but put task instructions first. Fix?",
+"b": "Put the shared rules first (stable), then a breakpoint, then the task-specific instructions, so all five reuse one cached prefix."
+}
+],
+"quiz": [
+{
+"t": "Model Tier Selection",
+"q": "A voice assistant answers short FAQs grounded in a few paragraphs of text. It needs time-to-first-token under 500 ms at about one million calls a day, and evals show every tier meets the quality bar. Which choice fits, and why do the others fail?",
+"o": [
+"Opus with high effort; the others risk lower quality on unusual questions that the eval may not cover.",
+"Sonnet with extended thinking; the extra reasoning protects against edge cases at moderate cost.",
+"Opus through the Message Batches API; the batch discount offsets the cost of the larger model.",
+"Haiku; the others add latency or cost the workload can't afford, and batch can't serve live voice."
+],
+"a": [
+3
+],
+"x": "D: latency and cost are binding and quality is met by every tier. A and B add latency. C is asynchronous and unusable for a live voice interface."
+},
+{
+"t": "System Prompt Diagnosis and Revision",
+"q": "A support assistant's whole system prompt is: “You are a helpful assistant for Acme. Answer customer questions.” Replies vary from one line to two pages, and it sometimes promises refunds it can't authorize. Which revision is best?",
+"o": [
+"Add “Be consistent and accurate” and lower the temperature to reduce variation between replies.",
+"Script an exact template for every type of question, so the model fills in blanks instead of writing replies.",
+"Define scope, allowed commitments (refunds → escalation), format and escalation rules.",
+"Add a list of 200 past replies as examples so the model can copy the closest one."
+],
+"a": [
+2
+],
+"x": "C closes the underspecification without scripting every reply. A is vague. B over-constrains legitimate variation. D inflates context and copies past mistakes."
+},
+{
+"t": "Prompting Technique Selection",
+"q": "A claims extractor gets the reasoning right (correct amounts, correct parties) but about 8% of outputs have fields in the wrong format, which breaks downstream parsing. Which technique addresses this at the lowest token cost?",
+"o": [
+"Enable extended thinking so the model reasons more carefully about each output field.",
+"Use structured output with a schema, plus one example of a correctly formatted result.",
+"Add prompted chain-of-thought (“think step by step”) before the final answer.",
+"Switch to the largest model tier, since larger models follow formats more reliably."
+],
+"a": [
+1
+],
+"x": "B targets the observed failure (format) directly. A and C add reasoning tokens to a problem that isn't reasoning. D costs more and still isn't a format guarantee."
+},
+{
+"t": "Context Composition and Token Economics",
+"q": "A Q&A service sends about 120,000 tokens per call: 8,000 of instructions, 2,000 of question and history, and 110,000 of retrieved documents (top-40 chunks), although answers usually rely on two or three chunks. Volume is two million calls a month. Where is the biggest reduction without losing task-relevant information?",
+"o": [
+"Cache the 110,000 retrieved tokens, since they are the largest part of each request.",
+"Cut the instructions to 2,000 tokens, since they are sent with every single call.",
+"Retrieve fewer, better chunks: lower top-k and add a reranker, then confirm accuracy on evals.",
+"Move all traffic to the Message Batches API for the 50% discount on input tokens."
+],
+"a": [
+2
+],
+"x": "C attacks the dominant cost while protecting accuracy. A fails because retrieved chunks differ per query, so the prefix doesn't repeat. B saves little and risks behavior. D doesn't fit interactive Q&A."
+},
+{
+"t": "Cache Breakpoints and Reusable Packaging",
+"q": "Five internal tools each send their own task instructions (about 500 tokens) followed by the same 8,000-token compliance rulebook, then the user input. Cache hit rates are near zero. What change maximizes reuse?",
+"o": [
+"Put the shared rulebook first, a breakpoint after it, then task text and input.",
+"Add a breakpoint after each tool's task instructions so each tool caches its own prefix.",
+"Shorten the rulebook to 2,000 tokens so cache misses cost less.",
+"Give each tool its own copy of the rulebook with slightly different wording for clarity."
+],
+"a": [
+0
+],
+"x": "A makes the stable content a common prefix that all five tools reuse. B creates five separate prefixes. C reduces cost per miss but not misses. D guarantees misses."
+},
+{
+"t": "Reasoning Effort and Context Lifecycle",
+"q": "A research agent runs six-hour sessions. After about three hours its accuracy drops: old tool results crowd the context, and decisions made early are forgotten. Latency is not critical. Which strategy fits?",
+"o": [
+"Restart the session every hour from scratch, carrying over nothing between sessions.",
+"Move to the largest context window available and keep all history verbatim.",
+"Raise the effort level for every step so the agent reasons more about old context.",
+"Clear stale tool results with context editing; keep decisions in the memory tool."
+],
+"a": [
+3
+],
+"x": "D removes noise while keeping durable facts available. A loses progress. B postpones degradation at higher cost. C spends reasoning on a context problem."
+},
+{
+"t": "Reasoning Effort and Context Lifecycle",
+"q": "A pipeline has three steps: classify the request into one of six intents, retrieve documents, and write a final risk analysis. All three run at high effort, and latency is above target. How should effort be allocated?",
+"o": [
+"Low effort for classification, higher for the final analysis, checked on evals.",
+"High effort everywhere, because lowering effort on any step lowers overall quality.",
+"Low effort everywhere, because latency is the only constraint that's currently failing.",
+"Remove the classification step and let the analysis step infer the intent itself."
+],
+"a": [
+0
+],
+"x": "A spends reasoning where the task needs it and verifies with evals. B keeps the latency problem. C risks the analysis quality. D removes a cheap, useful step."
+}
+]
+},
+{
+"num": 3,
+"summary": "The largest domain (21%). Least-privilege tool configuration, authentication and authorization risks, changing the configuration that relieves the binding constraint (accuracy or latency), monitoring gaps in scaled agentic systems, retrieval architecture choice, MCP vs. direct API vs. agent handoff, progressive discovery vs. loading everything, and reliability controls such as idempotency and fallback routing.",
+"topics": [
+{
+"name": "Least-Privilege Tool Configuration",
+"desc": "Remove, scope down or replace tool connections with context-efficient access patterns."
+},
+{
+"name": "Authentication and Authorization Posture",
+"desc": "Find credential exposure and privilege escalation risks and specify the mitigation for each."
+},
+{
+"name": "Relieving the Binding Performance Constraint",
+"desc": "Retrieval depth, model tier, caching, call pattern: the change that relieves the binding constraint at least cost to the other."
+},
+{
+"name": "Instrumentation and Monitoring Gaps",
+"desc": "Why a failure went undetected at scale, and the monitoring that would have surfaced it."
+},
+{
+"name": "Retrieval Architecture Selection",
+"desc": "Pre-built RAG, agentic search with tools, or full-corpus context, by corpus, query pattern, latency and cost; contextual retrieval and fallback when indexing."
+},
+{
+"name": "Connection Mechanism Selection",
+"desc": "MCP, direct API/CLI or agent-to-agent handoff under latency, security and statefulness constraints."
+},
+{
+"name": "Progressive Discovery vs. Monolithic Context Loading",
+"desc": "Load capabilities and context on demand vs. everything up front, given context demands and latency tolerance."
+},
+{
+"name": "Production Reliability Controls",
+"desc": "Rate-limit handling, retry and backoff, idempotency for side-effecting tools, fallback routing without duplicate effects."
+}
+],
+"flashcards": [
+{
+"t": "Production Reliability Controls",
+"f": "Why does a side-effecting tool need an idempotency key?",
+"b": "A timeout can happen after the action succeeded; a retry would repeat it. The key lets the service recognize the repeat and return the original result."
+},
+{
+"t": "Retrieval Architecture Selection",
+"f": "Why add keyword (BM25) search to embeddings?",
+"b": "Embeddings capture meaning but miss exact identifiers (section numbers, SKUs, error codes). Hybrid search catches both; reranking orders the combined candidates."
+},
+{
+"t": "Connection Mechanism Selection",
+"f": "When does MCP beat a direct API call?",
+"b": "When the capability is reused by many clients or agents and benefits from a standard interface, discovery and auth. For one consumer with a tight latency budget, a direct tool is simpler."
+},
+{
+"t": "Authentication and Authorization Posture",
+"f": "Red flag: an MCP server configured with an admin's personal access token for all users.",
+"b": "Every user effectively acts as the admin (privilege escalation). Use per-user OAuth with delegated, least-privilege scopes."
+}
+],
+"quiz": [
+{
+"t": "Least-Privilege Tool Configuration",
+"q": "A “reader” subagent summarizes vendor contracts. It was given read, write and email tools “in case they're needed”, and connects to a GitHub MCP server exposing about 90 tools, though it only ever reads files. What should the architect specify?",
+"o": [
+"Keep the tools but add a prompt instruction that the subagent must only read files.",
+"Keep the GitHub server but hide it from the system prompt, so the subagent rarely notices it.",
+"Add an approval step for every tool call so humans can block misuse in real time.",
+"Scope it to read-only file access and remove the email, write and GitHub connections."
+],
+"a": [
+3
+],
+"x": "D applies least privilege and minimal footprint. A relies on the model. B leaves the capability and its context cost in place. C creates approval fatigue instead of removing unnecessary capability."
+},
+{
+"t": "Authentication and Authorization Posture",
+"q": "An MCP server for the ticketing system is configured with a senior admin's personal access token, and 300 employees use it through Claude. What is the main risk and its mitigation?",
+"o": [
+"Rate limits; issue the server a second token so traffic is split across two accounts.",
+"Privilege escalation, since everyone acts as the admin; use per-user OAuth scopes.",
+"Token expiry; replace the personal token with a token that never expires.",
+"Latency; cache the admin's ticket permissions so authorization checks run faster."
+],
+"a": [
+1
+],
+"x": "B addresses both escalation and auditability. A doesn't change who users act as. C makes the exposure permanent. D speeds up the wrong authorization."
+},
+{
+"t": "Authentication and Authorization Posture",
+"q": "To let an agent call an internal billing API from its code-execution sandbox, a team put the API key in the system prompt. What is the issue and the fix?",
+"o": [
+"It can leak via output or logs; keep it in a tool layer that makes the call.",
+"There is no issue as long as the system prompt is marked confidential in the request.",
+"The key should be split into two halves placed in different parts of the system prompt.",
+"The key should be base64-encoded in the prompt so that the model can't read it."
+],
+"a": [
+0
+],
+"x": "A keeps credentials out of the model's context entirely. B: marking content confidential doesn't stop disclosure. C and D are obfuscation the model can undo."
+},
+{
+"t": "Relieving the Binding Performance Constraint",
+"q": "A grounded Q&A system has p95 latency of 4.8 s against a 3 s SLA. Accuracy is 93% against a 90% floor. Each request sends a stable 30,000-token instruction and policy prefix plus retrieved chunks. Which change relieves the binding constraint at the least cost to accuracy?",
+"o": [
+"Switch from Sonnet to Haiku, accepting whatever accuracy drop results without measuring it.",
+"Add a second verification call so wrong answers are caught before users see them.",
+"Cache the stable 30,000-token prefix so it isn't reprocessed on every request.",
+"Increase retrieval depth from top-10 to top-30 so answers have more supporting evidence."
+],
+"a": [
+2
+],
+"x": "C cuts latency without changing what the model sees. A may break the accuracy floor. B and D add latency, the constraint that's already failing."
+},
+{
+"t": "Instrumentation and Monitoring Gaps",
+"q": "In a multi-agent research system, one subagent returned empty results for three days because its credentials had expired. Reports looked complete but were thin. Dashboards tracked latency and error rate, and both were normal because the subagent returned success with no data. What monitoring would have surfaced this?",
+"o": [
+"More granular CPU and memory metrics for each service in the system.",
+"Per-subagent output signals (result counts, empty-result rate) with alerts.",
+"A monthly survey of report readers asking whether report quality changed.",
+"Total daily token usage, broken down by model tier and by environment."
+],
+"a": [
+1
+],
+"x": "B: the failure was silent at the transport level, so you need semantic signals about what each component produced. A and D stay normal. C is too slow and coarse."
+},
+{
+"t": "Retrieval Architecture Selection",
+"q": "A contract corpus of four million documents is updated daily. Queries often cite exact identifiers such as “Section 14.2(b)” or SKUs, and an embedding-only RAG pipeline misses them. Which configuration fits?",
+"o": [
+"Load the full corpus into the context window so nothing can be missed.",
+"Hybrid keyword + embedding search with contextual retrieval and reranking.",
+"A larger embedding model, keeping embedding-only search for simplicity.",
+"An agent that runs grep across all four million documents for every query."
+],
+"a": [
+1
+],
+"x": "B catches exact identifiers and meaning, and reranking raises precision. A is impossible at this scale. C doesn't fix exact matching. D is far too slow and costly."
+},
+{
+"t": "Retrieval Architecture Selection",
+"q": "An engineering wiki has about 1,500 pages, changes every hour, and questions are exploratory and multi-hop (“which services depend on the deprecated auth library, and who owns them?”). Latency up to 30 seconds is acceptable. Which retrieval approach fits best?",
+"o": [
+"A nightly-indexed RAG pipeline returning the top-5 chunks for each question.",
+"Loading all 1,500 pages into context for every question, with caching.",
+"Fine-tuning a model on the wiki every week to keep its knowledge current.",
+"Agentic search: search and read tools over the live wiki, following links."
+],
+"a": [
+3
+],
+"x": "D handles fresh content and multi-hop exploration within the latency budget. A goes stale within hours and struggles with multi-hop questions. B is too large and changes too often to cache well. C is stale and costly."
+},
+{
+"t": "Connection Mechanism Selection",
+"q": "An agent must call an internal pricing service that already exposes a stable REST API. Only this one agent uses it, and the call has a 50 ms budget. Which connection mechanism do the constraints favor?",
+"o": [
+"An MCP server wrapping the pricing API, so other clients can reuse it in the future.",
+"A hand-off to the pricing team's own agent, which knows the pricing rules better.",
+"A general-purpose Bash tool, so the agent can call the API with curl as needed.",
+"A custom tool in the agent that calls the REST API directly."
+],
+"a": [
+3
+],
+"x": "D has the lowest latency and smallest surface for a single consumer. A adds a hop whose value comes from reuse that doesn't exist yet. B adds latency and statefulness the task doesn't need. C grants a far broader capability."
+},
+{
+"t": "Progressive Discovery vs. Monolithic Context Loading",
+"q": "An agent has a 20,000-token system prompt and 30 tool definitions totaling 15,000 tokens, but a typical request uses about three tools. It serves 500,000 calls a day with relaxed latency. Which strategy fits?",
+"o": [
+"Keep loading all tools, but shorten every tool description to a single word.",
+"Load tool definitions on demand through tool search, and cache the stable system prompt.",
+"Split the 30 tools across three agents chosen at random for each request.",
+"Move the agent to a larger context window so all definitions fit with room to spare."
+],
+"a": [
+1
+],
+"x": "B keeps unused definitions out of context and caches what's stable. A degrades tool selection. C creates arbitrary boundaries. D keeps paying for every definition on every call."
+},
+{
+"t": "Production Reliability Controls",
+"q": "A nightly backfill job and the live customer chat share one API key. During the backfill, chat users get 429 errors. Each service retries immediately, up to five times. What should the architect specify?",
+"o": [
+"Increase both services' retry counts to ten so more requests eventually succeed.",
+"Separate the workloads and add backoff honoring `retry-after`, with queueing.",
+"Move the live chat to a smaller model tier so it uses fewer tokens per request.",
+"Remove retries from the live chat entirely so it never competes with the backfill job."
+],
+"a": [
+1
+],
+"x": "B removes the contention and makes retries well-behaved. A amplifies the overload. C doesn't remove contention. D degrades the customer experience."
+},
+{
+"off": 1,
+"t": "Production Reliability Controls",
+"q": "A Claude agent files expense reimbursements through a payments tool. During a surge, the client wrapper retries every failed request with exponential backoff. Several employees were reimbursed twice; each duplicate matches a request that timed out client-side after the payments tool had already executed. Which change most directly resolves the failure?",
+"o": [
+"Lengthen the client timeout and reduce the maximum retry count.",
+"Attach an idempotency key to each payment call so the tool returns the original result when a retried request repeats a completed action.",
+"Route payment requests through batch processing during surges.",
+"Add a system prompt instruction directing the model to check for an existing payment first."
+],
+"a": [
+1
+],
+"x": "An idempotency key makes retries safe for side-effecting tools. A reduces frequency but keeps the mechanism. C doesn't fit synchronous side effects. D relies on the model, and the retry happens in the wrapper anyway."
+}
+]
+},
+{
+"num": 4,
+"summary": "Finding the missing metric dimension after a production failure, deriving evals from the business process and decision they support, correcting LLM-judge bias, designing interpretable configuration comparisons (trials per case), isolating root causes from traces, optimizing cost and latency against telemetry, and managing model migrations.",
+"topics": [
+{
+"name": "Evaluation Coverage Gaps",
+"desc": "Which dimension (accuracy, groundedness, latency, cost, safety, security) or grading target was missing; the metric that would have caught the failure."
+},
+{
+"name": "Deriving Evaluations from Business Processes",
+"desc": "Which part of the process is a valid eval for the decision (model change, prompt change, release gate); success criteria from business outcomes; a test mix that covers the deployed distribution."
+},
+{
+"name": "LLM-as-Judge Design and Bias",
+"desc": "Fix the bias responsible (position, verbosity, self-preference, judge drift) when a judge disagrees with human review."
+},
+{
+"name": "Experimental Design for Configuration Comparison",
+"desc": "Within a sample and cost budget, compare two configurations with enough trials per case to separate their effect from run-to-run variance."
+},
+{
+"name": "Root-Cause Isolation from Logs and Traces",
+"desc": "Prompt failure, retrieval failure, hallucination, tool or subagent error, or model mismatch, and the corrective action."
+},
+{
+"name": "Cost and Latency Optimization",
+"desc": "Use telemetry (including cache hit rate) to find where spend or latency concentrates; optimize without breaking the quality floor."
+},
+{
+"name": "Model Version Migration",
+"desc": "From a deprecation timeline and regression results: pin, re-tune prompts, re-baseline evals or defer."
+}
+],
+"flashcards": [
+{
+"t": "LLM-as-Judge Design and Bias",
+"f": "Four judge biases and one fix each?",
+"b": "Position → randomize/swap order. Verbosity → rubric that separates length from quality. Self-preference → different judge family or blind human calibration. Drift → pin the judge version and re-calibrate on change."
+},
+{
+"t": "Experimental Design for Configuration Comparison",
+"f": "Why run several trials per case?",
+"b": "Outputs vary between runs. Without repeats you can't tell a real configuration effect from noise."
+},
+{
+"t": "Root-Cause Isolation from Logs and Traces",
+"f": "The model faithfully used the chunks it received, but they were the wrong ones. Root cause?",
+"b": "Retrieval failure (ranking, filtering or depth), not hallucination."
+},
+{
+"t": "Evaluation Coverage Gaps",
+"f": "Production failure: confident invented figures. Suite measured JSON validity and latency. Missing dimension?",
+"b": "Groundedness: whether claims are supported by the source."
+}
+],
+"quiz": [
+{
+"t": "Evaluation Coverage Gaps",
+"q": "An agent reported invented revenue figures in production. Its release suite measured JSON validity, latency and refusal rate, and everything passed. Which metric would have detected the failure before release?",
+"o": [
+"A stricter JSON schema, with value ranges defined for every numeric field.",
+"Groundedness: checking that every reported figure is supported by the source documents.",
+"A p99 latency threshold that is tighter than the current p95 threshold.",
+"A larger set of refusal test cases covering more categories of requests."
+],
+"a": [
+1
+],
+"x": "B measures the dimension that failed. A checks shape, not truth (invented figures can be in range). C and D measure dimensions that were not the problem."
+},
+{
+"t": "Deriving Evaluations from Business Processes",
+"q": "A team wants to evaluate a prompt change for an agent that resolves billing disputes. The business goal is “correct resolution on first contact.” Which success criterion is the best basis for the eval?",
+"o": [
+"Outcome matches a senior reviewer's policy decision; no reopen within 14 days.",
+"An LLM judge's 1–10 politeness score for the agent's final reply to the customer.",
+"Similarity of each reply to replies human agents wrote for past disputes.",
+"Average reply length compared with the current production prompt's replies."
+],
+"a": [
+0
+],
+"x": "A derives the criterion from the business outcome and how it is verified. B, C and D measure style or resemblance, not correct resolution."
+},
+{
+"t": "LLM-as-Judge Design and Bias",
+"q": "Your judge consistently scores longer answers higher, while human reviewers prefer concise answers that are complete. Which correction addresses the responsible bias?",
+"o": [
+"Randomize the order in which candidate answers are presented to the judge.",
+"Use the same model that generated the answers as the judge, for consistency.",
+"Raise the pass threshold so only the very best answers pass the gate.",
+"Add rubric criteria against needless length, then re-check against human labels."
+],
+"a": [
+3
+],
+"x": "D targets verbosity bias and verifies the fix. A fixes position bias, a different problem. B introduces self-preference. C keeps the biased measure."
+},
+{
+"t": "LLM-as-Judge Design and Bias",
+"q": "A team compares their Claude-based assistant to a competitor's product using a judge from the same model family as their assistant. Their assistant wins 81% of pairs, but blind human raters split roughly 50/50. What is the likely bias and the fix?",
+"o": [
+"Position bias; always present the competitor's answer first to balance it out.",
+"Self-preference; use another judge family or calibrate on blind human labels.",
+"Verbosity bias; truncate both answers to the same length before judging.",
+"Judge drift; re-run the evaluation next month to see whether results stabilize."
+],
+"a": [
+1
+],
+"x": "B: a judge tends to prefer outputs that resemble its own. A, C and D address other biases without evidence for them."
+},
+{
+"t": "Experimental Design for Configuration Comparison",
+"q": "You must compare two prompts on 40 cases within a fixed budget. Outputs vary between runs: the same case sometimes passes and sometimes fails. Which design gives an interpretable comparison?",
+"o": [
+"Run each case once per prompt at temperature 1 and compare the pass counts.",
+"Run each case several times per prompt and compare paired pass rates.",
+"Pick the prompt that looks better on the five hardest cases, judged by the team.",
+"Run only the cases that failed last time, once per prompt, to save budget."
+],
+"a": [
+1
+],
+"x": "B separates the configuration effect from run-to-run variance. A can't tell signal from noise. C is anecdotal. D biases the sample."
+},
+{
+"t": "Root-Cause Isolation from Logs and Traces",
+"q": "A policy assistant answered with 2023 values although the 2025 policy is indexed. Traces show the 2025 document ranked 14th and the pipeline passes the top 5 chunks. The answer accurately reflects the chunks it received. What is the root cause and the fix?",
+"o": [
+"Hallucination; add an instruction telling the model not to invent values.",
+"Model mismatch; switch to a more capable tier for policy questions.",
+"Prompt failure; add few-shot examples of correct answers to policy questions.",
+"Retrieval ranking; filter by effective date and rerank more candidates."
+],
+"a": [
+3
+],
+"x": "D: the model was faithful to its input, and the wrong chunks reached it. A and C target generation, which worked. B doesn't change retrieval."
+},
+{
+"t": "Root-Cause Isolation from Logs and Traces",
+"q": "A trace shows the data subagent returned `{\"error\": \"upstream timeout\"}`. The orchestrator then wrote a confident summary that includes figures for that data source. What is the root cause?",
+"o": [
+"A subagent error that wasn't propagated; the orchestrator ignored the failure.",
+"Hallucination caused by the orchestrator's temperature setting being too high.",
+"A retrieval ranking problem in the vector index used by the data subagent.",
+"A model mismatch: the orchestrator needs a larger model to interpret errors."
+],
+"a": [
+0
+],
+"x": "A: the orchestrator ignored a structured failure and filled the gap. B treats a symptom. C isn't in the trace. D doesn't fix the control-flow defect; the orchestrator should branch on errors."
+},
+{
+"t": "Cost and Latency Optimization",
+"q": "Telemetry shows 70% of spend comes from 8% of requests: long agent sessions that resend the full conversation every turn after passing 150,000 tokens. The cache hit rate on those sessions is under 5%. The quality floor must hold. What should you specify?",
+"o": [
+"Move all traffic to the smallest model tier to cut cost across the board.",
+"Hard-cap every session at 10 turns and ask users to start over afterwards.",
+"Compaction or context editing, plus a rolling cache breakpoint on the history.",
+"Move the long sessions to the Message Batches API for the 50% discount."
+],
+"a": [
+2
+],
+"x": "C targets the concentrated spend without touching the other 92% or the quality floor. A risks the floor everywhere. B breaks legitimate long tasks. D doesn't fit interactive sessions."
+},
+{
+"t": "Model Version Migration",
+"q": "Your production model will be retired in 90 days. The candidate replacement shows regressions on 12% of your eval cases. What is the best response?",
+"o": [
+"Migrate now and fix regressions as users report them in support tickets.",
+"Remove the failing cases from the eval suite so that the candidate passes.",
+"Defer all work until the final week before retirement, when the timeline is clearer.",
+"Stay pinned while re-tuning prompts and re-baselining, migrating before retirement."
+],
+"a": [
+3
+],
+"x": "D manages drift within the timeline. A pushes regressions onto users. B hides real failures. C leaves no time to fix them."
+}
+]
+},
+{
+"num": 5,
+"summary": "Placing guardrails that close a misuse path without breaking legitimate use, controlling prompt-injection surfaces (retrieved documents, tool results, MCP responses, third-party Skills), ranking risks by exposure, placing human-in-the-loop gates by reversibility and stakes, mapping compliance obligations to architectural controls, and identifying the source of bias.",
+"topics": [
+{
+"name": "Guardrail Placement",
+"desc": "The control that closes a described misuse path without degrading a stated legitimate use."
+},
+{
+"name": "Prompt Injection Surface and Controls",
+"desc": "Retrieved documents, tool results, MCP responses and third-party Skills as injection surfaces; controls that keep untrusted content from acting as instructions."
+},
+{
+"name": "Risk Assessment and Ranking",
+"desc": "Attack surface, failure modes, token and quota exhaustion, dependency and supply-chain risk, ranked by exposure."
+},
+{
+"name": "Human-in-the-Loop Checkpoints",
+"desc": "Gates before irreversible or high-stakes actions that don't stall acceptable-risk paths."
+},
+{
+"name": "Architectural Controls for Compliance Obligations",
+"desc": "Residency and surface, retention and ZDR, PII detection and redaction, audit logging, tenant isolation: the control set that evidences the obligation."
+},
+{
+"name": "Bias Source Identification and Mitigation",
+"desc": "Data bias vs. prompt-framing bias vs. evaluation-design bias, and the matching mitigation."
+}
+],
+"flashcards": [
+{
+"t": "Human-in-the-Loop Checkpoints",
+"f": "Where must a human gate sit?",
+"b": "Before irreversible or high-stakes actions. Reversible, auditable steps can run without a gate; outbound messages can be constrained deterministically."
+},
+{
+"t": "Prompt Injection Surface and Controls",
+"f": "Name four injection surfaces in an agent's context.",
+"b": "Retrieved documents, tool results, MCP server responses, and third-party Skills (plus user uploads and web pages)."
+},
+{
+"t": "Architectural Controls for Compliance Obligations",
+"f": "Obligation: the provider must not retain patient data after processing. Control?",
+"b": "A zero-data-retention arrangement (retention), plus PII minimization; it doesn't address where data is processed."
+},
+{
+"t": "Bias Source Identification and Mitigation",
+"f": "Few-shot examples taken from historically biased decisions. Bias source?",
+"b": "Data bias in the examples. Curate or rebalance them and add evals sliced by group."
+}
+],
+"quiz": [
+{
+"t": "Guardrail Placement",
+"q": "Red-teamers convinced a support agent to send a refund to a different card by claiming the original card was lost. Legitimate refunds always go back to the original payment method. Which control closes the misuse path without degrading the legitimate use?",
+"o": [
+"Require a human to approve every refund, regardless of amount or destination.",
+"Add a system prompt rule that refunds must never go to a new card under any circumstances.",
+"Block all refunds in conversations where the customer mentions a lost or stolen card.",
+"Enforce in the refund tool that the destination is always the original payment method."
+],
+"a": [
+3
+],
+"x": "D closes the path deterministically and leaves legitimate refunds untouched. A degrades every refund. B is probabilistic. C blocks legitimate customers with lost cards from any refund."
+},
+{
+"t": "Prompt Injection Surface and Controls",
+"q": "An agent uses a community MCP server for web scraping. A scraped page's content, returned as a tool result, instructs the agent to call your internal `export_users` tool. Which controls address this surface?",
+"o": [
+"Treat tool output as data, pin the server version, and gate sensitive tools.",
+"Ask the model in the system prompt to only follow instructions written by the user.",
+"Switch to a larger model, which is better at ignoring embedded instructions.",
+"Log every tool call so that suspicious exports can be found afterwards."
+],
+"a": [
+0
+],
+"x": "A combines handling content as data, supply-chain control and a deterministic gate on the sensitive action. B and C are probabilistic. D detects after the export."
+},
+{
+"t": "Prompt Injection Surface and Controls",
+"q": "In a multi-tenant SaaS product, customers upload documents that the assistant retrieves from a shared vector index. One tenant uploads a document with hidden instructions designed to affect other tenants' answers. What is the most important control?",
+"o": [
+"Scan uploads for the phrase “ignore previous instructions” and reject matches.",
+"Isolate retrieval per tenant, and treat retrieved text as data.",
+"Ask the model to prefer documents from well-known authors when answering.",
+"Reduce top-k so fewer documents are retrieved per query in each tenant."
+],
+"a": [
+1
+],
+"x": "B prevents one tenant's content from ever reaching another tenant's context. A is trivially evaded. C isn't a security control. D lowers but doesn't remove exposure."
+},
+{
+"t": "Risk Assessment and Ranking",
+"q": "A proposed deployment: a public agent that browses arbitrary websites and can place orders using a stored corporate card; it uses an unpinned community package for PDF parsing; and there are no per-user token quotas. Which risk ranks highest by exposure?",
+"o": [
+"Token exhaustion from users sending very long conversations without any quota.",
+"Supply-chain compromise of the unpinned PDF parsing package in a future update.",
+"Untrusted web content steering the agent into placing orders with the corporate card.",
+"Latency spikes when browsing slow websites during periods of peak traffic."
+],
+"a": [
+2
+],
+"x": "C combines high likelihood (any website can carry injected instructions) with direct financial impact. A and B are real but have lower immediate impact or likelihood. D is a performance issue, not a top security exposure."
+},
+{
+"t": "Human-in-the-Loop Checkpoints",
+"q": "A release agent runs: run tests → build artifact → deploy to staging → run smoke tests → deploy to production → notify the channel. Today a human approves each step and releases take a day. Which revision keeps risk acceptable?",
+"o": [
+"Remove all approvals and rely on rollback if a production deploy goes wrong.",
+"One gate before the production deploy; other steps run unattended.",
+"Keep the gate on running tests only, since tests decide whether the release is safe.",
+"Replace approvals with the agent's confidence score, requesting approval when it is below 0.7."
+],
+"a": [
+1
+],
+"x": "B gates the high-stakes step and removes delay elsewhere. A can't undo customer impact. C gates the wrong step. D relies on self-reported confidence."
+},
+{
+"t": "Architectural Controls for Compliance Obligations",
+"q": "An EU bank requires that (1) customer data is processed in the EU, (2) every agent action on an account is auditable, and (3) personal data is not stored in logs. Which control set evidences all three?",
+"o": [
+"A zero-data-retention arrangement with the model provider for all traffic.",
+"EU-region processing, structured audit logs and PII redaction before storage.",
+"Encrypting prompts in transit while keeping the current US-region deployment.",
+"Disabling all logging so that personal data is never written to disk anywhere."
+],
+"a": [
+1
+],
+"x": "B maps one control to each obligation. A governs retention, not location or audit. C still processes outside the EU. D fails the audit obligation."
+},
+{
+"t": "Architectural Controls for Compliance Obligations",
+"q": "A health-tech company's obligation states that the AI provider must not retain patient data after processing a request. Processing location is not restricted. Which control evidences this obligation?",
+"o": [
+"Deploying in a specific cloud region chosen to be close to the company's users.",
+"Encrypting the database where the company stores its own patient records.",
+"A zero-data-retention arrangement, plus sending only minimal patient data.",
+"Adding a sentence to the system prompt instructing the model not to remember patient data."
+],
+"a": [
+2
+],
+"x": "C addresses retention directly and reduces exposure. A addresses location, which isn't the obligation. B protects a different system. D isn't a control."
+},
+{
+"t": "Bias Source Identification and Mitigation",
+"q": "A loan pre-screening assistant recommends approval less often for applicants from certain postal codes. Its prompt asks it to “consider neighborhood stability.” Removing that phrase equalizes rates on the eval set without reducing accuracy. What is the source and the mitigation?",
+"o": [
+"Data bias; rebalance the historical applications the model was evaluated on.",
+"Evaluation-design bias; change how the eval set is sampled across postal codes.",
+"Model bias; switch to a different model tier and re-run the evaluation.",
+"Prompt-framing bias; remove the proxy criterion and add evals sliced by group."
+],
+"a": [
+3
+],
+"x": "D: the evidence isolates the prompt as the cause. A and B target sources the evidence doesn't implicate. C keeps the proxy instruction."
+},
+{
+"t": "Bias Source Identification and Mitigation",
+"q": "A résumé-screening assistant uses 20 few-shot examples drawn from the last decade of hiring decisions. Its recommendations favor candidates from a few universities far more than the job criteria justify. Removing the examples reduces the skew. What is the source?",
+"o": [
+"Data bias in the examples; curate or rebalance them and use sliced evals.",
+"Prompt-framing bias in the job description, which should be rewritten in neutral terms.",
+"Evaluation-design bias, because the eval set has too few candidates from other universities.",
+"Position bias, because the examples are always presented in the same order."
+],
+"a": [
+0
+],
+"x": "A: the skew comes from historical decisions embedded in the examples. B and C name sources the evidence doesn't point to. D is a judge bias, not a source of skewed recommendations."
+},
+{
+"off": 1,
+"t": "Human-in-the-Loop Checkpoints",
+"q": "An operations agent runs six steps: read the request, look up the account, draft an update plan, update contact details, change the billing plan (which triggers an immediate pro-rated charge), and send a confirmation email. A human approval gate sits before every tool call, and requests now wait hours. Which revision keeps risk acceptable while removing delay?",
+"o": [
+"Remove all gates and rely on post-execution review of the audit log.",
+"Keep a pre-execution gate on the billing plan change only; let the remaining steps run, constrain the confirmation email to the address on file, and rely on the audit log to reverse an incorrect contact-detail update.",
+"Keep the gate on the update plan only.",
+"Replace the gates with a confidence threshold."
+],
+"a": [
+1
+],
+"x": "Reversibility and stakes decide gate placement. A can't prevent an irreversible charge. C still delays everything, and execution may diverge from the plan. D: self-reported confidence isn't a reliable control."
+}
+]
+},
+{
+"num": 6,
+"summary": "Catching commitments the architecture can't meet in discovery notes and SLAs, writing decision records that make trade-offs and residual risk explicit without overstating certainty about model behavior, and completing operational handoff packages.",
+"topics": [
+{
+"name": "Unsupportable Commitments in Requirements and SLAs",
+"desc": "Spot the commitment the architecture can't meet and specify the clarification or architectural change that resolves it."
+},
+{
+"name": "Architecture Decision Records",
+"desc": "Revise an ADR so the trade-off and residual risk are explicit, without overstating certainty about model behavior."
+},
+{
+"name": "Operational Handoff Completeness",
+"desc": "The missing assumption, dependency or runbook element that would block the receiving team, and the documentation that closes it."
+}
+],
+"flashcards": [
+{
+"t": "Unsupportable Commitments in Requirements and SLAs",
+"f": "How do you rewrite “zero hallucinations”?",
+"b": "As measurable commitments: a groundedness threshold on a defined eval, citations, escalation when uncertain, and a review process for flagged answers."
+},
+{
+"t": "Operational Handoff Completeness",
+"f": "Typical missing runbook items for a Claude system?",
+"b": "Prompt and model versions in production and how to roll back; eval gate ownership; rate-limit and quota contacts; model deprecation dates; on-call escalation for quality incidents."
+}
+],
+"quiz": [
+{
+"t": "Unsupportable Commitments in Requirements and SLAs",
+"q": "A draft SLA for a policy assistant promises “zero hallucinations.” Which revision should the architect propose?",
+"o": [
+"Keep the commitment, because it signals the right level of ambition to the client.",
+"Change it to “near-zero hallucinations” so the promise is softer but similar.",
+"Commit to a measured groundedness threshold, citations and escalation rules.",
+"Remove all quality commitments from the SLA to avoid any contractual risk."
+],
+"a": [
+2
+],
+"x": "C turns an impossible promise into measurable, supportable commitments. A and B still promise what the architecture can't guarantee. D drops accountability altogether."
+},
+{
+"t": "Unsupportable Commitments in Requirements and SLAs",
+"q": "Discovery notes say: “Full analysis of uploaded 200-page contracts returned in under one second, synchronously.” What should the architect do?",
+"o": [
+"Accept it and choose the fastest model tier to try to meet the requirement.",
+"Flag it and propose an asynchronous flow with a realistic target.",
+"Accept it but quietly cap the analysis at the first five pages of each contract.",
+"Accept it and promise to revisit performance after launch if users complain."
+],
+"a": [
+1
+],
+"x": "B surfaces the conflict and offers an architecture that meets the underlying need. A and D make a promise that can't be kept. C changes the scope without telling stakeholders."
+},
+{
+"t": "Architecture Decision Records",
+"q": "A draft ADR says: “We chose Claude with retrieval; this guarantees accurate answers.” Legal requires residual risk to be explicit. Which revision is best?",
+"o": [
+"Keep the guarantee, and add a disclaimer about AI limitations in a footnote.",
+"Remove the rationale and list only the selected components and their versions.",
+"Promise 100% accuracy by adding human review of every single answer.",
+"State the measured groundedness rate, the residual risk and the mitigations."
+],
+"a": [
+3
+],
+"x": "D makes the trade-off and residual risk explicit without overstating certainty. A keeps a false claim. B removes the reasoning the ADR exists to record. C makes an unsupportable promise."
+},
+{
+"t": "Operational Handoff Completeness",
+"q": "A Claude-based claims assistant is handed to the operations team. The package includes architecture diagrams, API docs and dashboards. Which missing element would most likely block them during their first quality incident?",
+"o": [
+"A runbook: versions in production, how to roll back, eval gate owner.",
+"A history of every design meeting held during the build phase.",
+"The names of every team member who contributed to the build.",
+"A list of alternative architectures that were considered and rejected."
+],
+"a": [
+0
+],
+"x": "A gives on-call staff what they need to mitigate a regression. B, C and D are background information that doesn't help them act during an incident."
+}
+]
+},
+{
+"num": 7,
+"summary": "Packaging Claude Code workflows for an organization (plugins, marketplace, managed settings), configuring the Agent SDK and Claude Code for team workflows (permission modes, hooks, subagents, headless/CI), and preserving human ownership of AI-generated code.",
+"topics": [
+{
+"name": "Packaging and Distributing Claude Code Workflows",
+"desc": "Plugin contents (skills, hooks, subagents, commands, MCP configuration), marketplace, managed settings; which controls are central vs. left to teams so unattended runs stay safe."
+},
+{
+"name": "Agent SDK and Claude Code Configuration",
+"desc": "Permission modes (default, acceptEdits, plan, auto, dontAsk, bypassPermissions), hooks, subagent definitions, headless or CI operation within safety guardrails."
+},
+{
+"name": "Accountability for AI-Generated Code",
+"desc": "The review and accountability control that preserves human ownership of AI-generated code."
+}
+],
+"flashcards": [
+{
+"t": "Agent SDK and Claude Code Configuration",
+"f": "`acceptEdits` vs. `dontAsk` vs. `bypassPermissions`?",
+"b": "`acceptEdits`: file edits are auto-approved, other actions still ask. `dontAsk`: anything not pre-approved is denied without prompting (good for unattended runs). `bypassPermissions`: skips permission checks entirely; only in isolated environments."
+},
+{
+"t": "Packaging and Distributing Claude Code Workflows",
+"f": "What should be enforced centrally vs. left to teams?",
+"b": "Centrally (managed settings): safety hooks, MCP allowlists, deny rules, telemetry. Teams: optional skills and commands for their own workflows."
+},
+{
+"t": "Accountability for AI-Generated Code",
+"f": "Key control for AI-generated PRs?",
+"b": "A named human owner reviews and approves each change; AI review and CI are inputs to that decision, not a replacement for it."
+}
+],
+"quiz": [
+{
+"t": "Packaging and Distributing Claude Code Workflows",
+"q": "A Claude Code workflow (skills, a subagent, hooks that block writes to production configuration, and an MCP configuration) has been proven on one team. It must roll out to 40 teams and sometimes runs unattended. What is the best approach?",
+"o": [
+"Email the files to each team lead and ask them to copy everything into their repositories.",
+"Paste the workflow's instructions into every repository's CLAUDE.md file.",
+"Package it as a plugin and let each team disable any hook that slows them down.",
+"Ship a plugin via an internal marketplace; enforce hooks and MCP allowlist centrally."
+],
+"a": [
+3
+],
+"x": "D distributes consistently and enforces the controls that keep unattended runs safe. A drifts immediately. B loses hooks and configuration. C lets teams remove the safety controls."
+},
+{
+"t": "Agent SDK and Claude Code Configuration",
+"q": "A CI job runs Claude Code headless in an ephemeral container to fix lint errors. No one is watching, it must never block waiting for approval, and it may edit files and run the linter but nothing else. Which configuration fits?",
+"o": [
+"bypassPermissions mode on a developer's laptop, with full network access available.",
+"Default permission mode, so that Claude asks before each risky action it takes.",
+"Plan mode, so that Claude only proposes the lint fixes without applying them.",
+"An isolated, headless container with Edit and lint allowed, in `dontAsk` mode."
+],
+"a": [
+3
+],
+"x": "D runs pre-approved tools and silently denies everything else, inside an isolated environment. A grants everything outside isolation. B blocks waiting for a human. C can't make edits."
+},
+{
+"t": "Agent SDK and Claude Code Configuration",
+"q": "Developers want Claude Code to apply file edits without prompting during pairing sessions, but still ask before running any shell command. Which permission mode fits?",
+"o": [
+"`bypassPermissions`, because developers are watching the session anyway.",
+"`acceptEdits`, which auto-approves file edits while other actions still ask.",
+"`plan`, which lets Claude edit files freely once a plan is approved.",
+"`dontAsk`, which approves edits and silently denies all shell commands."
+],
+"a": [
+1
+],
+"x": "B matches the request. A removes all checks. C is read-only exploration until you leave plan mode. D denies anything not pre-approved without asking, so commands would fail rather than prompt."
+},
+{
+"t": "Accountability for AI-Generated Code",
+"q": "A team auto-merges AI-generated pull requests whenever CI passes. A subtle data-handling bug reached production, and no one could say who had approved the change. Which control best preserves human ownership?",
+"o": [
+"Require a named human owner to review and approve each AI-generated change before merge.",
+"Add a second AI reviewer that must also approve every pull request before merge.",
+"Require 100% test coverage on AI-generated code before it can be merged.",
+"Tag AI-generated commits so they can be found more easily after an incident."
+],
+"a": [
+0
+],
+"x": "A restores accountability: a person owns the decision to merge. B and C strengthen inputs but leave no accountable human. D helps forensics, not ownership."
+},
+{
+"t": "Agent SDK and Claude Code Configuration",
+"q": "A team asks to run Claude Code with `bypassPermissions` on their laptops to move faster on routine refactors. What should the platform architect recommend?",
+"o": [
+"Approve it, since developers are responsible for reviewing the resulting diffs.",
+"Approve it for senior engineers only, who are less likely to run dangerous commands.",
+"Decline on laptops; offer `acceptEdits` with allow rules, bypass only in containers.",
+"Decline it and require default mode with manual approval of every single action."
+],
+"a": [
+2
+],
+"x": "C keeps speed for routine work while keeping isolation for broad permissions. A and B grant unrestricted execution on machines with real credentials. D swings to unnecessary friction."
+}
+]
+}
+]
+}
